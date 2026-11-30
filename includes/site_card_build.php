@@ -398,7 +398,7 @@ function navBuildCard(array $row, Functions $functions)
            v2.19.1 曾把全部图标收敛到 api.iowen.cn 单点，证书过期致全站变字母块（P0 回归），
            故第三方降级为最后一道可关闭兜底，绝不再当唯一来源。 */
         $isLocalLogo = $rawLogo !== ''
-            && stripos(ltrim($rawLogo, '/'), IconCacheService::DIRECTORY . '/') === 0;
+            && stripos(ltrim($rawLogo, '/'), 'uploads/icons/') === 0;
 
         if ($isLocalLogo) {
             $chain = [$logoUrl];

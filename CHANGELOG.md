@@ -1,5 +1,25 @@
 # 轩宇-导航 · 版本记录
 
+## v2.19.6（2026-11-30）
+
+**停用图标本地化：不再下载外链 / 空图标到本地，已本地化条目还原为外链**。按拍板方案二彻底回退，相关代码物理删除。
+
+- **代码删除**：
+  - `admin/icon_backfill.php`（后台批量补齐 AJAX 接口）删除
+  - `bin/localize-icons.php`（CLI 批量本地化）删除
+  - `includes/Services.php`：删除 `IconCacheService` 整类（`backfillEmptyLogos()`、`backfillExternalLogos()`、`cacheFromUrl()`、`sniffMime()` 及落盘辅助方法）
+  - `admin/tools.php`：删除「本地图标」标签页、两张操作卡片（批量补齐 / 本地化外链）与两段循环 JS
+- **渲染链不变**：图标兜底仍为 原站 https → 原站 http → 可关闭第三方兜底；`loadFavicon`、`NAV_ICON_PROXY` 开关未动；`uploads/icons/` 仅作为历史遗留本地兼容路径保留判定。
+- **数据变更（站长在主机执行，先备份）**：
+  ```sql
+  UPDATE nav_links SET logo = logo_remote
+  WHERE logo_remote IS NOT NULL AND logo_remote <> ''
+    AND logo LIKE 'uploads/icons/%';
+  ```
+  执行后核对 `SELECT COUNT(*) FROM nav_links WHERE logo LIKE 'uploads/icons/%';` 应为 0。磁盘上 `uploads/icons/` 已下载文件确认无引用后手动清理，代码不自动删除。
+- **结构说明**：`nav_links.logo_remote` 列保留不删（仅不再写入新值），避免表结构变更。
+- 资源 `?v=` 与 PWA 缓存名同步升到 2.19.6。
+
 ## v2.19.5（2026-11-30）
 
 **UI/UX 打磨：边框对比度、卡片间距、按压反馈、热门条翻页、圆角收口、入场动画、引擎弹窗统一**。只动表现层与前端交互，不改表结构、不动图标回退链。

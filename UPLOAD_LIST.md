@@ -1,10 +1,36 @@
-# 轩宇-导航 部署清单（当前版本 v2.19.5）
+# 轩宇-导航 部署清单（当前版本 v2.19.6）
 
 线上地址：http://dh.pxyblog.top/
 运行环境：IIS/Apache + PHP 8.1+ + MySQL 5.7+
-当前版本：**v2.19.5**（2026-11-30）
+当前版本：**v2.19.6**（2026-11-30）
 
-## 本版变动（v2.19.5，2026-11-30）
+## 本版变动（v2.19.6，2026-11-30）
+
+> **停用图标本地化**：不再下载外链 / 空图标到本地，相关后台入口、CLI、服务类物理删除；已本地化条目还原回外链。渲染兜底链（原站 https → http → 可关闭第三方）不变。资源 `?v=` 与 PWA 缓存名同步升到 2.19.6。
+
+| 文件 | 变动 |
+| --- | --- |
+| `admin/icon_backfill.php`（删除） | 后台批量补齐 AJAX 接口，整文件移除 |
+| `bin/localize-icons.php`（删除） | CLI 批量本地化脚本，整文件移除；`bin/` 目录不再保留脚本 |
+| `includes/Services.php` | 删除 `IconCacheService` 整类（空图标补齐、外链本地化、下载落盘、MIME 嗅探） |
+| `admin/tools.php` | 删除「本地图标」标签页、两张操作卡片（批量补齐 / 本地化外链）与两段循环 JS |
+| `includes/site_card_build.php` | 本地路径判定改字面量 `uploads/icons/`，不再引用已删服务类 |
+| `config/site.php`、`assets/js/nav.js` | 注释口径同步：主链为原站 favicon，`uploads/icons/` 仅历史遗留兼容路径 |
+| 版本号 | `VERSION`、`config/version.php`、`includes/bootstrap.php`、`includes/ConfigManager.php`、`api/index.php`、`sw.js` 缓存名、全站资源 `?v=` 同步 2.19.6 |
+
+**数据库（站长在主机执行，先备份）**：
+
+```sql
+UPDATE nav_links SET logo = logo_remote
+WHERE logo_remote IS NOT NULL AND logo_remote <> ''
+  AND logo LIKE 'uploads/icons/%';
+```
+
+核对：`SELECT COUNT(*) FROM nav_links WHERE logo LIKE 'uploads/icons/%';` 应为 0。`logo_remote` 列保留不删。磁盘 `uploads/icons/` 已下载文件确认无引用后手动清理，代码不自动删除。
+
+**验证要点**：后台系统工具页无「本地图标」标签；首页 / 索引 / 详情图标按外链兜底链加载，失效落字母块；无新增对外依赖。
+
+## 上一版变动（v2.19.5，2026-11-30）
 
 > **UI/UX 打磨**：只动表现层与前端交互，不改表结构、不动图标回退链。资源 `?v=` 与 PWA 缓存名同步升到 2.19.5。
 
@@ -15,9 +41,8 @@
 | `index.php` | 热门条标题行包 `.hot-strip-head` + 常显左右按钮；引擎弹窗关闭钮改 44×44 内联 SVG |
 | `sites.php` | 索引站标 20→24px，字母兜底 11→12px |
 | `AGENTS.md`（新增） | 项目长期迭代规则：token 单一来源、不堆覆盖块、逻辑收口、四问验收、文档同步、回滚留 SQL |
-| 版本号 | `VERSION`、`config/version.php`、`includes/bootstrap.php`、`includes/ConfigManager.php`、`api/index.php`、`sw.js` 缓存名、全站资源 `?v=` 同步 2.19.5 |
 
-**验证要点**：390/320/844×390/1440 × 明暗两主题无横向滚动；热门条两端按钮到边自动置灰；弹窗 390 单列不挤；减弱动效模式下无位移动画。**无数据库变更，无需执行 SQL**。
+**验证要点**：390/320/844×390/1440 × 明暗两主题无横向滚动；热门条两端按钮到边自动置灰；弹窗 390 单列不挤；减弱动效模式下无位移动画。
 
 ## 上一版变动（v2.19.4，2026-11-27）
 

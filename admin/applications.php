@@ -565,8 +565,8 @@ function sendRejectionEmail($data) {
             color: #721c24;
         }
     </style>
-    <link rel="stylesheet" href="../assets/css/apple-tokens.css?v=2.19.5">
-    <link href="../assets/css/admin.css?v=2.19.5" rel="stylesheet">
+    <link rel="stylesheet" href="../assets/css/apple-tokens.css?v=2.19.6">
+    <link href="../assets/css/admin.css?v=2.19.6" rel="stylesheet">
 </head>
 <body>
     <?php include 'sidebar.php'; ?>

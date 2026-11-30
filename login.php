@@ -100,7 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         })();
     </script>
-    <link rel="stylesheet" href="assets/css/apple-tokens.css?v=2.19.5">
+    <link rel="stylesheet" href="assets/css/apple-tokens.css?v=2.19.6">
     <link rel="stylesheet" href="assets/css/auth.css">
 </head>
 <body>
