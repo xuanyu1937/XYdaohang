@@ -8,6 +8,6 @@ if (basename((string) ($_SERVER['SCRIPT_FILENAME'] ?? '')) === basename(__FILE__
     exit;
 }
 
-define('APP_VERSION', '2.19.6');
+define('APP_VERSION', '2.19.7');
 define('APP_RELEASE', '2026-11-30');
-define('APP_UPDATE_TIME', '2026-11-30 11:50:00');
+define('APP_UPDATE_TIME', '2026-11-30 20:42:26');

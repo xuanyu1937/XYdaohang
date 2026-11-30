@@ -1,10 +1,26 @@
-# 轩宇-导航 部署清单（当前版本 v2.19.6）
+# 轩宇-导航 部署清单（当前版本 v2.19.7）
 
 线上地址：http://dh.pxyblog.top/
 运行环境：IIS/Apache + PHP 8.1+ + MySQL 5.7+
-当前版本：**v2.19.6**（2026-11-30）
+当前版本：**v2.19.7**（2026-11-30）
 
-## 本版变动（v2.19.6，2026-11-30）
+## 本版变动（v2.19.7，2026-11-30）
+
+> **清理历史归档 + 模式切换重播入场动画 + SW 静态资源改 SWR**。只动归档文件、前端动效触发与 Service Worker 缓存策略，不改表结构、不动图标回退链与卡片交互逻辑。资源 `?v=` 与 PWA 缓存名同步升到 2.19.7。
+
+| 文件 | 变动 |
+| --- | --- |
+| `docs/screens/`（删除 219 文件） | 历史评审截图与量取/断言/审计/打分 JSON，线上不读取，全量包体积大头；`.gitignore` 末尾排除 `docs/screens/` |
+| `SCORE.md`、`API_TEST_REPORT.md`（删除） | 历史打分 / API 测试旧快照归档 |
+| `assets/js/nav.js` | 新增 `replayCardEnter()`：`applyMode` 在用户主动切换模式（`.mode-btn` / `modeCycle`）后重播一次 `card-enter`；`prefers-reduced-motion: reduce` 下直接 return 不重播；初始化不重播。只重置内联 `animation`，不碰 `--enter-index` |
+| `sw.js` | 静态资源由「缓存优先」改 **stale-while-revalidate**：命中缓存先返回副本、后台 fetch 回源写缓存；离线回退缓存。导航网络优先、`/admin/` `/api/` `/logout.php` `/cron/` 不缓存、`offline.html` 与 `logo.svg` 预缓存均不动 |
+| 版本号 | `VERSION`、`config/version.php`（APP_UPDATE_TIME 同步）、`includes/bootstrap.php`、`includes/ConfigManager.php`、`api/index.php`、`sw.js` 缓存名、全站资源 `?v=` 同步 2.19.7 |
+
+**数据库**：无变更。清理与动效/SW 改动均不涉及表结构。
+
+**验证要点**：手机端升级后不再被旧 SW 缓存卡住跑旧脚本（Ctrl+F5 强刷一次即可）；网格/列表/紧凑切换时卡片淡入上浮重播一次；系统「减少动态效果」开启时切换无动画；导航页仍网络优先、后台与接口不缓存、离线回退 `offline.html`。
+
+## 上一版变动（v2.19.6，2026-11-30）
 
 > **停用图标本地化**：不再下载外链 / 空图标到本地，相关后台入口、CLI、服务类物理删除；已本地化条目还原回外链。渲染兜底链（原站 https → http → 可关闭第三方）不变。资源 `?v=` 与 PWA 缓存名同步升到 2.19.6。
 
@@ -18,7 +34,7 @@
 | `config/site.php`、`assets/js/nav.js` | 注释口径同步：主链为原站 favicon，`uploads/icons/` 仅历史遗留兼容路径 |
 | 版本号 | `VERSION`、`config/version.php`、`includes/bootstrap.php`、`includes/ConfigManager.php`、`api/index.php`、`sw.js` 缓存名、全站资源 `?v=` 同步 2.19.6 |
 
-**数据库（站长在主机执行，先备份）**：
+**数据库（v2.19.6，站长在主机执行，先备份）**：
 
 ```sql
 UPDATE nav_links SET logo = logo_remote

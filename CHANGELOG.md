@@ -1,5 +1,14 @@
 # 轩宇-导航 · 版本记录
 
+## v2.19.7（2026-11-30）
+
+**清理历史评审截图 / 量取归档、模式切换重播入场动画、SW 静态资源改 stale-while-revalidate**。只动归档文件、前端动效触发与 Service Worker 缓存策略，不改表结构、不动图标回退链与卡片交互逻辑。
+
+- **清理历史归档**：删除 `docs/screens/` 下 219 个评审截图与量取/断言/审计/打分 JSON，删除 `SCORE.md`、`API_TEST_REPORT.md`（线上运行、后台、API 均不读取，且无 Markdown 超链接指向）；`.gitignore` 末尾追加 `docs/screens/`，保留 `docs/BASELINE-2.19.md` 与 install/upgrade SQL。全量包体积大头消除。
+- **模式切换重播卡片入场动画**：新增 `replayCardEnter()`，`applyMode(mode, animate)` 在用户主动切换模式（`.mode-btn` / `modeCycle`）后重播一次 `card-enter`；`setMode(mode, persist, animate)` 透传，首屏初始化不重播。只重置内联 `animation`，不碰 `--enter-index`（错开 30ms 与 220ms/--a-ease 保持原样）；`prefers-reduced-motion: reduce` 下直接 return 不重播。
+- **SW 静态资源改 SWR**：`sw.js` 静态资源由「缓存优先」改为 stale-while-revalidate——命中缓存先返回副本，同时后台 fetch 回源、`res.ok` 时克隆写入缓存；离线回退缓存副本。修复手机端被旧缓存卡住跑旧脚本的问题。导航页网络优先、`/admin/` `/api/` `/logout.php` `/cron/` 不缓存、`offline.html` 与 `logo.svg` 预缓存均不动。
+- **无数据库变更**。资源 `?v=` 与 PWA 缓存名同步升到 2.19.7。
+
 ## v2.19.6（2026-11-30）
 
 **停用图标本地化：不再下载外链 / 空图标到本地，已本地化条目还原为外链**。按拍板方案二彻底回退，相关代码物理删除。
