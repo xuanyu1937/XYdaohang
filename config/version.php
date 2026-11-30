@@ -9,5 +9,5 @@ if (basename((string) ($_SERVER['SCRIPT_FILENAME'] ?? '')) === basename(__FILE__
 }
 
 define('APP_VERSION', '2.19.5');
-define('APP_RELEASE', '2026-11-27');
-define('APP_UPDATE_TIME', '2026-11-27 19:30:00');
+define('APP_RELEASE', '2026-11-30');
+define('APP_UPDATE_TIME', '2026-11-30 10:40:00');

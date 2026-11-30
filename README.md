@@ -85,7 +85,7 @@
 - `upgrade_*.sql` 多为幂等 UPDATE / 索引脚本；`upgrade_v2.18.1.sql` 中的 `ADD COLUMN` 在列已存在时会报 `Duplicate column`，忽略即可
 - 数据库变更版本只有两个：`v2.16.0`（`upgrade_v2.16.0.sql`，两个索引）与 `v2.18.1`（`upgrade_v2.18.1.sql`，`skipped` 枚举 + `skip_check` 列）；**v2.18.2 / v2.18.3 / v2.18.4 / v2.18.5 / v2.18.6 / v2.18.7 / v2.18.8 / v2.18.9 / v2.18.10 / v2.18.11 / v2.18.12 / v2.18.13 / v2.18.14 / v2.18.15 / v2.18.16 / v2.18.17 / v2.18.18 / v2.18.19 / v2.18.21 无任何数据库变更**
 
-### 升级到当前版本 v2.19.4（2026-11-27）
+### 升级到当前版本 v2.19.5（2026-11-30）
 
 | 你的当前版本 | 需要执行的 SQL | 说明 |
 | --- | --- | --- |
@@ -95,12 +95,13 @@
 
 > 已在 v2.18.1 执行过 `upgrade_v2.18.1.sql` 的站点，升到 v2.18.2 ~ v2.18.27 及 v2.19.0 / v2.19.1 / v2.19.2 **不需要再执行任何 SQL**。全新安装直接用 `install/install.sql`（v2.18.4 修订已内置 `skip_check` 列与 `skipped` 枚举）。
 >
-> **v2.19.4 本身无数据库变更**。若从 v2.19.2 升级并要做图标本地化，仍需补执行 v2.19.3 的一条 ADD COLUMN（只增不改）：`ALTER TABLE nav_links ADD COLUMN logo_remote VARCHAR(500) DEFAULT NULL; COMMIT;`（改表前先备份）。该列仅用于保存被本地化替换掉的外链 logo 以便回滚；不执行也不影响站点运行，只是无法用一条 SQL 回滚图标本地化。
+> **v2.19.5 本身无数据库变更**。仅表现层与前端交互调整，覆盖文件、清 `cache/`、Ctrl+F5 即可。若从 v2.19.2 升级并要做图标本地化，仍需补执行 v2.19.3 的一条 ADD COLUMN（只增不改）：`ALTER TABLE nav_links ADD COLUMN logo_remote VARCHAR(500) DEFAULT NULL; COMMIT;`（改表前先备份）。该列仅用于保存被本地化替换掉的外链 logo 以便回滚；不执行也不影响站点运行，只是无法用一条 SQL 回滚图标本地化。
 
 **v2.19.x / v2.18.x 版本序列**（完整清单见 [CHANGELOG.md](CHANGELOG.md) / [UPLOAD_LIST.md](UPLOAD_LIST.md)）：
 
 | 版本 | 一句话 |
 | --- | --- |
+| v2.19.5 | **UI/UX 打磨**：边框对比度过 3:1、手机卡片间距归 4/8 节奏、按压反馈、热门条常显翻页按钮、圆角收口令牌、卡片 stagger 入场动画、引擎弹窗统一、索引站标 24px；无数据库变更 |
 | v2.19.4 | **站内图标走相对路径**：`getLogoUrl()` 把 `uploads/*` 输出为 `/uploads/*`，不再拼协议域名，避开 https 证书失效导致的 http→https 升级裂图；一处改全站生效，前端加载逻辑未动 |
 | v2.19.3 | **图标本地化（数据变更）**：外链 logo 下载到 uploads/icons 并回写，原值存 logo_remote 供回滚；新增后台按钮与 CLI；加载逻辑一行未动（需执行一条 ADD COLUMN） |
 | v2.19.2 | **P0 回归修复**：图标去掉 api.iowen.cn 单点依赖，恢复本地缓存→原站https/http→可关闭第三方四级兜底；失败只隐身不删节点 |
@@ -241,7 +242,7 @@
 - 完整变更记录见 [CHANGELOG.md](CHANGELOG.md)
 - 版本发布与安装包下载见 [Releases](https://github.com/xuanyu1937/XYdaohang/releases)
 
-当前版本：`VERSION` / `config/version.php` / `includes/bootstrap.php` / `includes/ConfigManager.php` / `api/index.php` = **2.19.4**（2026-11-25）；静态资源 `?v=` 与 PWA 缓存名同为 `2.19.4`。
+当前版本：`VERSION` / `config/version.php` / `includes/bootstrap.php` / `includes/ConfigManager.php` / `api/index.php` = **2.19.5**（2026-11-30）；静态资源 `?v=` 与 PWA 缓存名同为 `2.19.5`。
 
 ## 📄 许可证
 
