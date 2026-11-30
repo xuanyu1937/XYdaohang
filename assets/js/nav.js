@@ -250,7 +250,32 @@
        显示方式：网格 / 列表 / 紧凑
        ---------------------------------------------------------------------- */
 
-    function applyMode(mode) {
+    /* 重播卡片入场动画：applyMode 只改 data-mode 不重建 DOM，
+       CSS 的 card-enter 不会二次触发；用户主动切换模式时手动重播一次。
+       只重置内联 animation（样式表上的 card-enter 220ms/--a-ease 与
+       --enter-index 错开逻辑保持原样），不碰卡片上已有的 --enter-index 变量。 */
+    function replayCardEnter() {
+        /* 尊重减少动态效果偏好：开启时完全不重播 */
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            return;
+        }
+
+        var cards = qsa('.site-grid > .site-card');
+        if (!cards.length) {
+            return;
+        }
+
+        /* 先统一置 none，强制一次回流，再清空内联值让样式表动画重新生效 */
+        cards.forEach(function (card) {
+            card.style.animation = 'none';
+        });
+        void cards[0].offsetWidth;
+        cards.forEach(function (card) {
+            card.style.animation = '';
+        });
+    }
+
+    function applyMode(mode, animate) {
         var next = MODES.indexOf(mode) === -1 ? 'grid' : mode;
         root.setAttribute('data-mode', next);
 
@@ -264,6 +289,10 @@
 
         /* 通知卡片交互：切换模式后收起紧凑模式里已展开的操作条 */
         document.dispatchEvent(new CustomEvent('nav:modechange', { detail: { mode: next } }));
+
+        if (animate) {
+            replayCardEnter();
+        }
     }
 
     function modeLabel(mode) {
@@ -278,8 +307,8 @@
         return '网格显示';
     }
 
-    function setMode(mode, persist) {
-        applyMode(mode);
+    function setMode(mode, persist, animate) {
+        applyMode(mode, animate);
 
         if (persist !== false) {
             store('xy-nav-mode', root.getAttribute('data-mode'));
@@ -288,7 +317,7 @@
 
     qsa('.mode-btn').forEach(function (button) {
         button.addEventListener('click', function () {
-            setMode(button.getAttribute('data-mode'));
+            setMode(button.getAttribute('data-mode'), true, true);
         });
     });
 
@@ -297,10 +326,11 @@
             var current = root.getAttribute('data-mode');
             var index = MODES.indexOf(current === null ? 'grid' : current);
             var next = MODES[(index + 1) % MODES.length];
-            setMode(next);
+            setMode(next, true, true);
         });
     }
 
+    /* 首屏初始化：不传 animate，避免重复触发入场动画 */
     setMode(root.getAttribute('data-mode') || 'grid', false);
 
     /* ----------------------------------------------------------------------
