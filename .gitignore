@@ -31,3 +31,6 @@ www/
 *.log
 Thumbs.db
 .DS_Store
+
+# 评审截图与量取归档，不入库
+docs/screens/
