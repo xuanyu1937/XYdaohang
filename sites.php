@@ -135,7 +135,7 @@ $jsonLd = [
             }
         })();
     </script>
-    <link rel="stylesheet" href="assets/css/apple-tokens.css?v=2.19.4">
+    <link rel="stylesheet" href="assets/css/apple-tokens.css?v=2.19.5">
     <style>
         :root { color-scheme: light; --fg: var(--a-ink); --muted: var(--a-muted); --line: var(--a-hairline); --accent: var(--a-primary); --bg: var(--a-canvas); }
         /* v2.18.11 P1-3：暗色改由 html[data-theme="dark"] 驱动（与首页 / 关于页同源），
@@ -227,7 +227,7 @@ $jsonLd = [
             .site-header .brand-mark { width: 44px; height: 44px; flex-basis: 44px; }
         }
         /* v2.18.15 · 提交4 视觉对齐：四列文字墙 → 18px 圆角分组容器 + hairline +
-           20px 站标 + 描述单行截断；与首页分组卡同源表面语言。 */
+           24px 站标 + 描述单行截断；与首页分组卡同源表面语言。 */
         body section {
             margin-bottom: 24px;
             padding: 16px 18px;
@@ -241,7 +241,7 @@ $jsonLd = [
         }
         body h2 { font-size: var(--a-fs-title); border-bottom-color: var(--a-hairline); }
         body h2 .n { font-size: var(--a-fs-micro); }
-        /* v2.18.16 提交1：每条 = 20px 站点图标 + 列内嵌套纵向 flex（名称行 / 描述行）；
+        /* v2.18.16 提交1：每条 = 24px 站点图标 + 列内嵌套纵向 flex（名称行 / 描述行）；
            行高 56px，条目间 1px 内缩 hairline（left 12 / right 12），不再有蓝色外链箭头。 */
         body section { padding: 16px; }
         body ul { gap: 0 24px; }
@@ -256,17 +256,17 @@ $jsonLd = [
             height: 1px; background: var(--a-hairline); pointer-events: none;
         }
         html[data-theme="dark"] body li + li::before { background: rgba(255,255,255,.12); }
-        /* 20px 站点图标：复用首页 .site-icon 的取图逻辑（favicon img + 字母兜底块） */
+        /* 24px 站点图标：复用首页 .site-icon 的取图逻辑（favicon img + 字母兜底块） */
         body li .site-icon {
             position: relative; display: grid; place-items: center;
-            width: 20px; height: 20px; flex: 0 0 20px;
+            width: 24px; height: 24px; flex: 0 0 24px;
             overflow: hidden; border-radius: 5px; background: var(--a-surface-soft);
         }
         body li .site-icon-letter {
             position: absolute; inset: 0; display: grid; place-items: center;
             background: var(--fallback-bg, var(--a-surface-soft));
             color: var(--fallback-fg, var(--a-ink-48-strong));
-            font-size: 11px; font-weight: 700; line-height: 1; user-select: none;
+            font-size: 12px; font-weight: 700; line-height: 1; user-select: none;
         }
         body li .site-favicon {
             position: absolute; inset: 0; display: block;
@@ -355,7 +355,7 @@ $jsonLd = [
                     <li>
                         <span class="site-icon" aria-hidden="true">
                             <span class="site-icon-letter" style="--fallback-bg: <?php echo $functions->escape($row['icon_bg']); ?>; --fallback-fg: <?php echo $functions->escape($row['icon_fg']); ?>"><?php echo $functions->escape($row['icon_initial']); ?></span>
-                            <img class="site-favicon" alt="" width="20" height="20" loading="lazy" referrerpolicy="no-referrer"
+                            <img class="site-favicon" alt="" width="24" height="24" loading="lazy" referrerpolicy="no-referrer"
                                  data-src="<?php echo $functions->escape($iconChain[0] ?? ''); ?>"
                                  <?php if (isset($iconChain[1])): ?>data-fb1="<?php echo $functions->escape($iconChain[1]); ?>"<?php endif; ?>
                                  <?php if (isset($iconChain[2])): ?>data-fb2="<?php echo $functions->escape($iconChain[2]); ?>"<?php endif; ?>>

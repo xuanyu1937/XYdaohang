@@ -776,9 +776,9 @@ $navJsonLd = [
         })();
     </script>
 
-    <link rel="stylesheet" href="assets/css/apple-tokens.css?v=2.19.4">
-    <link rel="stylesheet" href="assets/css/nav.css?v=2.19.4">
-    <link rel="stylesheet" href="assets/css/category-quick-add.css?v=2.19.4">
+    <link rel="stylesheet" href="assets/css/apple-tokens.css?v=2.19.5">
+    <link rel="stylesheet" href="assets/css/nav.css?v=2.19.5">
+    <link rel="stylesheet" href="assets/css/category-quick-add.css?v=2.19.5">
     <!-- v2.16.0 · 首屏性能：pinyin-pro 有 320KB，但只服务拼音搜索。
          改为「用户碰搜索框时才加载」，首屏少下载 320KB；
          空闲或聚焦时预热，真正输入时通常已经就绪，不牺牲体验。
@@ -790,7 +790,7 @@ $navJsonLd = [
                 if (loaded || (window.pinyinPro && window.pinyinPro.pinyin)) { return; }
                 loaded = true;
                 var s = document.createElement('script');
-                s.src = 'assets/js/pinyin-pro.min.js?v=2.19.4';
+                s.src = 'assets/js/pinyin-pro.min.js?v=2.19.5';
                 s.async = true;
                 document.head.appendChild(s);
             };
@@ -810,10 +810,10 @@ $navJsonLd = [
             });
         })();
     </script>
-    <script src="assets/js/category-quick-add.js?v=2.19.4" defer></script>
+    <script src="assets/js/category-quick-add.js?v=2.19.5" defer></script>
     <script>window.NAV_USER_ID = <?php echo $currentUser ? (int) $currentUser['id'] : 0; ?>;</script>
-    <script src="assets/js/nav.js?v=2.19.4" defer></script>
-    <script src="assets/js/search.js?v=2.19.4" defer></script>
+    <script src="assets/js/nav.js?v=2.19.5" defer></script>
+    <script src="assets/js/search.js?v=2.19.5" defer></script>
     <noscript>
         <style>
             .site-status,
@@ -1115,7 +1115,11 @@ $navJsonLd = [
             <div class="se-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="seModalTitle">
                 <div class="se-modal-header">
                     <h2 id="seModalTitle">管理我的搜索引擎</h2>
-                    <button type="button" class="se-modal-close" data-se-close aria-label="关闭">×</button>
+                    <button type="button" class="se-modal-close" data-se-close aria-label="关闭">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                            <path d="m6 6 12 12M18 6 6 18"></path>
+                        </svg>
+                    </button>
                 </div>
                 <div class="se-modal-body">
                     <div class="se-add-form">
@@ -1244,19 +1248,33 @@ $navJsonLd = [
                      置于「全部网站」标题之前，不再夹在标题与首张分组卡之间造成从属误读 -->
                 <?php if ($hotLinks): ?>
                     <section class="hot-strip" aria-label="热门访问">
-                        <h2 class="hot-title">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M12 3c1.5 3.2.4 4.9-1 6.4-1.6 1.6-2.6 3-2.4 5 .2 2.4 2.2 4.1 4.4 4.1 3 0 5-2.3 5-5.3 0-4.4-3.5-7.5-6-10.2z"></path>
-                            </svg>
-                            热门访问
-                        </h2>
-                        <?php /* v2.18.24 · 问题4：热门条可横滑时给一枚静态提示，
-                                 由 JS 在 is-scrollable 时点亮、滑到最右时熄灭。 */ ?>
-                        <span class="hot-swipe-hint" id="hotSwipeHint" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M5 12h13M13 6l6 6-6 6"></path>
-                            </svg>横滑
-                        </span>
+                        <div class="hot-strip-head">
+                            <h2 class="hot-title">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M12 3c1.5 3.2.4 4.9-1 6.4-1.6 1.6-2.6 3-2.4 5 .2 2.4 2.2 4.1 4.4 4.1 3 0 5-2.3 5-5.3 0-4.4-3.5-7.5-6-10.2z"></path>
+                                </svg>
+                                热门访问
+                            </h2>
+                            <?php /* v2.18.24 · 问题4：热门条可横滑时给一枚静态提示，
+                                     由 JS 在 is-scrollable 时点亮、滑到最右时熄灭。 */ ?>
+                            <span class="hot-swipe-hint" id="hotSwipeHint" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M5 12h13M13 6l6 6-6 6"></path>
+                                </svg>横滑
+                            </span>
+                            <span class="hot-nav-group">
+                                <button type="button" class="hot-nav-btn" id="hotPrev" aria-label="上一组热门网站">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M19 12H5M11 6l-6 6 6 6"></path>
+                                    </svg>
+                                </button>
+                                <button type="button" class="hot-nav-btn" id="hotNext" aria-label="下一组热门网站">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M5 12h13M13 6l6 6-6 6"></path>
+                                    </svg>
+                                </button>
+                            </span>
+                        </div>
                         <div class="hot-list">
                             <?php foreach ($hotLinks as $index => $hot): ?>
                                 <a class="hot-item"
