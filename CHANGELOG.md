@@ -1,5 +1,18 @@
 # 轩宇-导航 · 版本记录
 
+## v2.19.8（2026-12-03）
+
+**修复手机端卡片主体偶发空白（方案 A：全站移除 content-visibility）**。卡片与分组上的渲染跳过（`content-visibility: auto` + `contain-intrinsic-size`）会让手机端部分卡片主体偶发不渲染，出现空白；本批整段删除相关规则，恢复常规渲染。只改 `assets/css/nav.css`，不改网格列宽/间距/圆角/颜色/字号，不追加 `!important` 或兜底规则，不动 PHP/JS/图标回退链、服务端数据与数据库。
+
+- **删除 4 段规则**（`assets/css/nav.css`）：
+  - `.site-grid > .site-card`：`content-visibility: auto` + `contain-intrinsic-size: auto 150px`（整段删除）
+  - `html[data-mode="list"] .site-grid > .site-card`：`contain-intrinsic-size: auto 57px`（整段删除）
+  - `html[data-mode="compact"] .site-grid > .site-card`：`contain-intrinsic-size: auto 44px`（整段删除）
+  - `.link-group`：`content-visibility: auto` + `contain-intrinsic-size: auto 320px`（整段删除）
+- **复查**：`nav.css` 全文与全仓业务代码（排除第三方库）`content-visibility` / `contain-intrinsic-size` 残留 0；删除处无空壳规则。
+- **无需执行 SQL**：本批为纯 CSS 缺陷修复，无数据库变更。
+- 资源 `?v=` 与 PWA 缓存名同步升到 2.19.8。
+
 ## v2.19.7（2026-11-30）
 
 **清理历史评审截图 / 量取归档、模式切换重播入场动画、SW 静态资源改 stale-while-revalidate**。只动归档文件、前端动效触发与 Service Worker 缓存策略，不改表结构、不动图标回退链与卡片交互逻辑。

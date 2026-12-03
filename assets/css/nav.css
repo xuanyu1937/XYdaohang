@@ -822,20 +822,6 @@ html[data-theme="light"] .theme-toggle .icon-sun {
 }
 
 
-.site-grid > .site-card {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 150px;
-}
-
-
-html[data-mode="list"] .site-grid > .site-card {
-    contain-intrinsic-size: auto 57px;
-}
-
-html[data-mode="compact"] .site-grid > .site-card {
-    contain-intrinsic-size: auto 44px;
-}
-
 .site-card:hover,
 .site-card:focus-visible {
     border-color: var(--primary-border);
@@ -2446,12 +2432,6 @@ html {
         padding-left: max(18px, env(safe-area-inset-left));
         padding-right: max(18px, env(safe-area-inset-right));
     }
-}
-
-
-.link-group {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 320px;
 }
 
 

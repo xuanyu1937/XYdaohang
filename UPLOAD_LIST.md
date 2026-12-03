@@ -1,10 +1,24 @@
-# 轩宇-导航 部署清单（当前版本 v2.19.7）
+# 轩宇-导航 部署清单（当前版本 v2.19.8）
 
 线上地址：http://dh.pxyblog.top/
 运行环境：IIS/Apache + PHP 8.1+ + MySQL 5.7+
-当前版本：**v2.19.7**（2026-11-30）
+当前版本：**v2.19.8**（2026-12-03）
 
-## 本版变动（v2.19.7，2026-11-30）
+## 本版变动（v2.19.8，2026-12-03）
+
+> **手机端卡片主体偶发空白缺陷修复（方案 A：全站移除 content-visibility）**。卡片与分组的渲染跳过（`content-visibility: auto` + `contain-intrinsic-size`）导致手机端偶发空白，整段删除相关规则，不改网格列宽/间距/圆角/颜色/字号，不动 PHP/JS/图标回退链与数据库。资源 `?v=` 与 PWA 缓存名同步升到 2.19.8。
+
+| 文件 | 变动 |
+| --- | --- |
+| `assets/css/nav.css` | 删除 4 段规则：`.site-grid > .site-card`（`content-visibility:auto` + `contain-intrinsic-size:auto 150px`）、`html[data-mode="list"] .site-grid > .site-card`（57px）、`html[data-mode="compact"] .site-grid > .site-card`（44px）、`.link-group`（`content-visibility:auto` + `contain-intrinsic-size:auto 320px`）；全文与全仓业务代码 `content-visibility`/`contain-intrinsic-size` 残留 0 |
+| 版本号 | `VERSION`、`config/version.php`（APP_VERSION/APP_RELEASE/APP_UPDATE_TIME）、`includes/bootstrap.php`、`includes/ConfigManager.php`、`api/index.php`、`sw.js` 缓存名、全站资源 `?v=` 同步 2.19.8 |
+| CHANGELOG / README / UPLOAD_LIST | 新增 v2.19.8 段落，当前版本与版本序列对齐；三处写明**无需执行 SQL** |
+
+**数据库**：**无需执行 SQL**。本批为纯 CSS 缺陷修复，不涉及表结构或数据。
+
+**验证要点**：手机端（390×844 触屏）首屏卡片图标/名称/描述/域名/测速/星标全部可见，无偶发空白；桌面与移动端布局不跑偏；抽屉开关、长按操作菜单、三模式切换、滚动/搜索/收藏、`prefers-reduced-motion`、hover/按压反馈均正常；控制台无新增报错。
+
+## 上一版变动（v2.19.7，2026-11-30）
 
 > **清理历史归档 + 模式切换重播入场动画 + SW 静态资源改 SWR**。只动归档文件、前端动效触发与 Service Worker 缓存策略，不改表结构、不动图标回退链与卡片交互逻辑。资源 `?v=` 与 PWA 缓存名同步升到 2.19.7。
 
@@ -16,9 +30,7 @@
 | `sw.js` | 静态资源由「缓存优先」改 **stale-while-revalidate**：命中缓存先返回副本、后台 fetch 回源写缓存；离线回退缓存。导航网络优先、`/admin/` `/api/` `/logout.php` `/cron/` 不缓存、`offline.html` 与 `logo.svg` 预缓存均不动 |
 | 版本号 | `VERSION`、`config/version.php`（APP_UPDATE_TIME 同步）、`includes/bootstrap.php`、`includes/ConfigManager.php`、`api/index.php`、`sw.js` 缓存名、全站资源 `?v=` 同步 2.19.7 |
 
-**数据库**：无变更。清理与动效/SW 改动均不涉及表结构。
-
-**验证要点**：手机端升级后不再被旧 SW 缓存卡住跑旧脚本（Ctrl+F5 强刷一次即可）；网格/列表/紧凑切换时卡片淡入上浮重播一次；系统「减少动态效果」开启时切换无动画；导航页仍网络优先、后台与接口不缓存、离线回退 `offline.html`。
+**数据库（v2.19.7）**：无变更。
 
 ## 上一版变动（v2.19.6，2026-11-30）
 

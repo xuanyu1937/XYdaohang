@@ -30,7 +30,7 @@ if (is_file($navSiteFile)) {
 }
 
 if (!defined('APP_VERSION')) {
-    define('APP_VERSION', '2.19.7');
+    define('APP_VERSION', '2.19.8');
 }
 
 if (!defined('APP_RELEASE')) {
