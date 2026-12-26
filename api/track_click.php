@@ -106,7 +106,8 @@ try {
     if (!$dedup) {
         try {
             $userId = isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : 0;
-            $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+            // v2.19.9：访问日志里记录访客真实 IP（代理头优先），不再全是 127.0.0.1
+            $ip = (string) $functions->getClientIp();
             $ip = substr($ip, 0, 45);
 
             $log = $db->prepare('INSERT INTO visit_logs (site_id, user_id, ip, visited_at) VALUES (?, ?, ?, NOW())');

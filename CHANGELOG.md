@@ -11,6 +11,17 @@
 - 版本号同步：`VERSION`、`config/version.php`、`includes/bootstrap.php`、`includes/ConfigManager.php`、`api/index.php`、`sw.js` 缓存名、上述 PHP 的资源 `?v=` 升到 2.19.9。
 - **无需执行 SQL**。
 
+**补充（2026-12-27）：修复 IP 恒为 127.0.0.1**
+
+**修复收录申请/留言/访问日志 IP 恒为 127.0.0.1**。站点前置 CDN 回源时服务端 `REMOTE_ADDR` 恒为回环地址，而代码在收录申请、限流、访问日志等处直接读 `REMOTE_ADDR`，导致后台所有申请都显示 `127.0.0.1`。
+
+- **统一 `getClientIp()` 口径**（`includes/functions.php`）：按可信度取 `CF-Connecting-IP → X-Real-IP → X-Forwarded-For（逐段展开，取第一个公网 IP）→ HTTP_CLIENT_IP → REMOTE_ADDR`，每个候选过 `filter_var` 校验，自动跳过回环/私有/保留段；取不到公网地址时退回首个合法 IP / `REMOTE_ADDR`，便于排查。
+- **收录申请**（`apply(1).php`）：入库 `ip_address` 改用 `$functions->getClientIp()`；自动抓取限流 key 同改（此前所有访客共用 `127.0.0.1` 这一个限流桶）。
+- **同步采集点**：`api/track_click.php` 访问日志 `ip`、`api/share.php` 分享去重 key（原是用 `REMOTE_ADDR` 拼的 md5）、`includes/functions.php::recordVisit()` 的 `visitor_stats` 记录、`admin/profile.php` 的登录 IP 展示与查询，全部统一到 `getClientIp()`。
+- **无需执行 SQL**：无数据库结构/数据变更。
+- **服务端说明**：代码层已能读取代理头；线上是否显示真实 IP 取决于 CDN/反向代理是否透传 `X-Forwarded-For` 等头（当前实测 CDN 未附加该头，需在 CDN 配置中开启「回源透传客户端 IP」才能让线上生效；配置后无需再改代码）。
+- 资源 `?v=` 与 PWA 缓存名同步升到 2.19.9。
+
 ## v2.19.8（2026-12-03）
 
 **修复手机端卡片主体偶发空白（方案 A：全站移除 content-visibility）**。卡片与分组上的渲染跳过（`content-visibility: auto` + `contain-intrinsic-size`）会让手机端部分卡片主体偶发不渲染，出现空白；本批整段删除相关规则，恢复常规渲染。只改 `assets/css/nav.css`，不改网格列宽/间距/圆角/颜色/字号，不追加 `!important` 或兜底规则，不动 PHP/JS/图标回退链、服务端数据与数据库。

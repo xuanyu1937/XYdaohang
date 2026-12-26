@@ -2,9 +2,9 @@
 
 线上地址：http://dh.pxyblog.top/
 运行环境：IIS/Apache + PHP 8.1+ + MySQL 5.7+
-当前版本：**v2.19.9**（2026-12-26）
+当前版本：**v2.19.9**（2026-12-27）
 
-## 本版变动（v2.19.9，2026-12-26）
+## 本版变动（v2.19.9，2026-12-27）
 
 > **首页体验与统计口径修复（四项）**：页头一级入口、搜索面板误报修复、收藏角标按 `is_starred` 计数、数字口径标注；已与 v2.19.8 的 content-visibility 修复合并。**无需执行 SQL**。
 
@@ -20,6 +20,22 @@
 | 其余 | `404.php`、`500.php`、`about.php`、`contact.php`、`detail.php`、`share.php` 仅资源版本号变化 |
 
 **数据库**：无需执行 SQL。**验证**：匿名页头可见登录/注册入口；搜索「gitee」等首屏外站点能命中；收藏/取消收藏后角标即时变化；登录后页头可见「我的导航」，管理员可见「管理后台」；无新增控制台报错。
+
+**补充（2026-12-27）：修复 IP 恒为 127.0.0.1**
+
+| 文件 | 变动 |
+| --- | --- |
+| `includes/functions.php` | `getClientIp()` 升级：`CF-Connecting-IP → X-Real-IP → X-Forwarded-For（逐段展开取首个公网 IP）→ HTTP_CLIENT_IP → REMOTE_ADDR`，逐候选用 `filter_var` 校验并跳过回环/私有/保留段；`recordVisit()` 改用 `getClientIp()` |
+| `apply(1).php` | 收录申请入库 `ip_address` 与自动抓取限流 key 改用 `$functions->getClientIp()` |
+| `api/track_click.php` | 访问日志 `ip` 改用 `$functions->getClientIp()` |
+| `api/share.php` | 分享浏览去重 key 改用 `$functions->getClientIp()` |
+| `admin/profile.php` | 后台「登录 IP」展示与查询改用 `$functions->getClientIp()` 并转义输出 |
+| 版本号 | `VERSION`、`config/version.php`、`includes/bootstrap.php`、`includes/ConfigManager.php`、`api/index.php`、`sw.js` 缓存名、全站资源 `?v=`（62 处）同步 2.19.9 |
+| CHANGELOG / README / UPLOAD_LIST | 新增 v2.19.9 段落，当前版本与版本序列对齐；三处写明**无需执行 SQL** |
+
+**数据库**：**无需执行 SQL**。不涉及表结构或数据变更。
+
+**验证要点**：模拟携带 `X-Forwarded-For` 的请求，收录申请入库记录为公网 IP；无代理头时正常回退 `REMOTE_ADDR`；非法字符串不落库；访客统计/访问日志/分享去重不再共用 `127.0.0.1`；后台申请管理列表 IP 列正常。**服务端提示**：CDN/反向代理需开启回源透传客户端 IP（`X-Forwarded-For`）后线上才能显示真实公网 IP，这属于 CDN 配置项，代码改后无需再动。
 
 ## 上一版变动（v2.19.8，2026-12-03）
 

@@ -87,7 +87,9 @@ class Functions {
     // ==================== 访问统计方法 ====================
     
     public function recordVisit() {
-        $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+        // v2.19.9：改用 getClientIp()，此前取 REMOTE_ADDR 在前面有 CDN 时恒为 127.0.0.1，
+        // 导致 visitor_stats 全天的去重记录、今日访客数都失真。
+        $ip = (string) $this->getClientIp();
         $userAgent = $_SERVER['HTTP_USER_AGENT'] ?? '';
         $visitDate = date('Y-m-d');
         
@@ -857,13 +859,52 @@ class Functions {
         return filter_var($email, FILTER_VALIDATE_EMAIL) !== false;
     }
     
+    /**
+     * 取访客真实 IP（v2.19.9 统一口径）。
+     *
+     * 本站前面有 CDN / 反向代理回源，服务端收到的 REMOTE_ADDR 恒为 127.0.0.1
+     * （前置层未透传客户端地址），真实客户端 IP 只出现在代理请求头里。
+     * 这里按可信度依次取：CF-Connecting-IP → X-Real-IP → X-Forwarded-For（取第一个
+     * 合法的非私有 IP）→ REMOTE_ADDR。每个候选都过 filter_var 校验，避免伪造的
+     * 非法字符串落库；全是回环/私有地址时退回 REMOTE_ADDR 原值，便于排查。
+     *
+     * @return string 合法 IP 字符串；取不到时返回空串
+     */
     public function getClientIp() {
-        if (!empty($_SERVER['HTTP_CLIENT_IP'])) {
-            return $_SERVER['HTTP_CLIENT_IP'];
-        } elseif (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
-            return $_SERVER['HTTP_X_FORWARDED_FOR'];
+        $candidates = [];
+
+        foreach (['HTTP_CF_CONNECTING_IP', 'HTTP_X_REAL_IP', 'HTTP_X_FORWARDED_FOR', 'HTTP_CLIENT_IP'] as $key) {
+            $raw = (string) ($_SERVER[$key] ?? '');
+            if ($raw === '') {
+                continue;
+            }
+            // X-Forwarded-For 可能是逗号分隔的多级链，逐段展开
+            foreach (explode(',', $raw) as $part) {
+                $candidates[] = trim($part);
+            }
         }
-        return $_SERVER['REMOTE_ADDR'] ?? '';
+
+        $candidates[] = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+
+        $publicIp = '';
+        $fallbackIp = '';
+
+        foreach ($candidates as $candidate) {
+            if ($candidate === '' || filter_var($candidate, FILTER_VALIDATE_IP) === false) {
+                continue;
+            }
+            if ($fallbackIp === '') {
+                $fallbackIp = $candidate;
+            }
+            // 跳过回环 / 私有 / 保留段，取第一个公网地址
+            if (filter_var($candidate, FILTER_VALIDATE_IP,
+                    FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false) {
+                $publicIp = $candidate;
+                break;
+            }
+        }
+
+        return $publicIp !== '' ? $publicIp : $fallbackIp;
     }
     
     public function formatTime($timestamp, $format = 'Y-m-d H:i:s') {

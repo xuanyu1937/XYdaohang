@@ -57,7 +57,8 @@ if (isset($_GET['action']) && $_GET['action'] === 'fetch_site_info') {
     header('Content-Type: application/json; charset=utf-8');
 
     // v2.2.0 起恢复自动抓取：委托带 SSRF 防护的 SiteInfoService，限流防止滥用
-    $rateKey = 'apply_fetch_' . (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+    // v2.19.9：限流 key 改用 getClientIp()，否则所有访客共用 127.0.0.1 这一个桶
+    $rateKey = 'apply_fetch_' . (string) $functions->getClientIp();
     $rateCount = (int) ($_SESSION[$rateKey] ?? 0);
     $rateStart = (int) ($_SESSION[$rateKey . '_start'] ?? 0);
 
@@ -204,7 +205,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             
             if ($error === '') {
-                $ipAddress = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+                // v2.19.9：统一走 getClientIp()（优先代理头里的真实公网 IP），
+                // 站点前置 CDN 回源时 REMOTE_ADDR 恒为 127.0.0.1，直接取会记成回环地址。
+                $ipAddress = (string) $functions->getClientIp();
             
             $categoryName = '未分类';
             if (!empty($categoryId) && is_numeric($categoryId)) {

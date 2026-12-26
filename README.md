@@ -85,7 +85,7 @@
 - `upgrade_*.sql` 多为幂等 UPDATE / 索引脚本；`upgrade_v2.18.1.sql` 中的 `ADD COLUMN` 在列已存在时会报 `Duplicate column`，忽略即可
 - 数据库变更版本只有两个：`v2.16.0`（`upgrade_v2.16.0.sql`，两个索引）与 `v2.18.1`（`upgrade_v2.18.1.sql`，`skipped` 枚举 + `skip_check` 列）；**v2.18.2 / v2.18.3 / v2.18.4 / v2.18.5 / v2.18.6 / v2.18.7 / v2.18.8 / v2.18.9 / v2.18.10 / v2.18.11 / v2.18.12 / v2.18.13 / v2.18.14 / v2.18.15 / v2.18.16 / v2.18.17 / v2.18.18 / v2.18.19 / v2.18.21 无任何数据库变更**
 
-### 升级到当前版本 v2.19.9（2026-12-26）
+### 升级到当前版本 v2.19.9（2026-12-27）
 
 | 你的当前版本 | 需要执行的 SQL | 说明 |
 | --- | --- | --- |
@@ -97,13 +97,16 @@
 >
 > **v2.19.6 停用图标本地化**：不再把外链 / 空图标下载到本地，后台入口、CLI、服务类一并物理删除；已本地化条目用 `logo_remote` 还原回外链（SQL 见 CHANGELOG）。`logo_remote` 列保留不删。覆盖文件后需在主机执行还原 SQL；其余版本无表结构变更。
 >
+> **v2.19.9（2026-12-27）**：修复收录申请/留言/访问日志 IP 恒为 `127.0.0.1`——统一 `getClientIp()` 口径（优先 `CF-Connecting-IP` → `X-Real-IP` → `X-Forwarded-For` 取首个公网 IP，逐级校验），申请入库与限流、访问日志、分享去重、访客统计、课表登录 IP 展示全部统一。
+> **无需执行 SQL**，覆盖文件后 Ctrl+F5 强刷即可；线上要显示真实 IP 还需 CDN/反向代理回源透传 `X-Forwarded-For`（配置后无需再改代码）。
+>
 > **v2.19.8（2026-12-03）**：修复手机端卡片主体偶发空白——全站移除 `content-visibility` / `contain-intrinsic-size`（卡片与分组的渲染跳过导致偶发空白），只删这 4 段规则，不动网格列宽/间距/圆角/颜色/字号。**无需执行 SQL**，覆盖文件后 Ctrl+F5 强刷即可。
 
 **v2.19.x / v2.18.x 版本序列**（完整清单见 [CHANGELOG.md](CHANGELOG.md) / [UPLOAD_LIST.md](UPLOAD_LIST.md)）：
 
 | 版本 | 一句话 |
 | --- | --- |
-| v2.19.9 | **首页体验与口径修复**：页头一级入口、搜索面板误报修复、收藏角标按 is_starred 计数、数字口径标注；**无需执行 SQL** |
+| v2.19.9 | **首页体验与口径修复 + IP 修复**：页头一级入口、搜索面板误报修复、收藏角标按 is_starred 计数、数字口径标注；统一 `getClientIp()` 代理头优先并校验（收录申请/访问日志/分享去重/访客统计/后台登录 IP）；**无需执行 SQL** |
 | v2.19.8 | **修复手机端卡片主体偶发空白**：全站移除 `content-visibility` / `contain-intrinsic-size` 4 段规则（卡片与分组）；**无需执行 SQL** |
 | v2.19.7 | **清理归档 + 入场动画重播 + SW 改 SWR**：删除 docs/screens 历史截图与 SCORE/API 旧快照；模式切换重播卡片入场动画（尊重 reduced-motion）；Service Worker 静态资源改 stale-while-revalidate，修复手机端旧缓存卡旧脚本；无数据库变更 |
 | v2.19.6 | **停用图标本地化**：后台批量补齐 / 外链本地化入口、CLI、服务类物理删除；已本地化条目按 `logo_remote` 还原外链；渲染兜底链不变 |
@@ -248,7 +251,7 @@
 - 完整变更记录见 [CHANGELOG.md](CHANGELOG.md)
 - 版本发布与安装包下载见 [Releases](https://github.com/xuanyu1937/XYdaohang/releases)
 
-当前版本：`VERSION` / `config/version.php` / `includes/bootstrap.php` / `includes/ConfigManager.php` / `api/index.php` = **2.19.9**（2026-12-26）；静态资源 `?v=` 与 PWA 缓存名同为 `2.19.9`。
+当前版本：`VERSION` / `config/version.php` / `includes/bootstrap.php` / `includes/ConfigManager.php` / `api/index.php` = **2.19.9**（2026-12-27）；静态资源 `?v=` 与 PWA 缓存名同为 `2.19.9`。
 
 ## 📄 许可证
 

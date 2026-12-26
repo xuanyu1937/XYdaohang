@@ -45,7 +45,8 @@ if ($method === 'GET') {
         // 浏览量按「同一访客 + 同一分享」60 秒去重：
         // 旧实现每次 GET 都 +1，刷新页面或脚本轮询就能刷出任意浏览量。
         $now = time();
-        $viewKey = md5($token . '|' . (string) ($_SERVER['REMOTE_ADDR'] ?? ''));
+        // v2.19.9：去重 key 改用 getClientIp()，避免所有访客在 CDN 回源下共用 127.0.0.1 互相干扰
+        $viewKey = md5($token . '|' . (string) $functions->getClientIp());
 
         if (!isset($_SESSION['share_views']) || !is_array($_SESSION['share_views'])) {
             $_SESSION['share_views'] = [];

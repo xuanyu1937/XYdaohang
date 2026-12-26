@@ -133,7 +133,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
     }
 }
 
-$currentIp = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+// v2.19.9：统一取访客真实 IP（站点前置 CDN 回源时 REMOTE_ADDR 恒为 127.0.0.1）
+$currentIp = (string) $functions->getClientIp();
 $loginCountStmt = $db->prepare("SELECT COUNT(*) as count FROM visitor_stats WHERE ip_address = ?");
 $loginCountStmt->execute([$currentIp]);
 $loginCount = $loginCountStmt->fetch()['count'] ?? 0;
@@ -150,7 +151,7 @@ $recentStmt = $db->prepare("
     ORDER BY visit_time DESC 
     LIMIT 5
 ");
-$recentStmt->execute([$_SERVER['REMOTE_ADDR']]);
+$recentStmt->execute([$currentIp]);
 $recentLogins = $recentStmt->fetchAll();
 ?>
 <!DOCTYPE html>
@@ -439,8 +440,8 @@ $recentLogins = $recentStmt->fetchAll();
         .strength-good { width: 75%; background: #3b82f6; }
         .strength-strong { width: 100%; background: #10b981; }
     </style>
-    <link rel="stylesheet" href="../assets/css/apple-tokens.css?v=2.19.8">
-    <link href="../assets/css/admin.css?v=2.19.8" rel="stylesheet">
+    <link rel="stylesheet" href="../assets/css/apple-tokens.css?v=2.19.9">
+    <link href="../assets/css/admin.css?v=2.19.9" rel="stylesheet">
 </head>
 <body>
     <?php include 'sidebar.php'; ?>
@@ -567,7 +568,7 @@ $recentLogins = $recentStmt->fetchAll();
                                 <div class="col-md-6 mb-3">
                                     <div class="p-3 bg-light rounded">
                                         <small class="text-muted d-block mb-1">登录IP</small>
-                                        <span class="fw-semibold"><?php echo $_SERVER['REMOTE_ADDR']; ?></span>
+                                        <span class="fw-semibold"><?php echo $functions->escape($currentIp); ?></span>
                                     </div>
                                 </div>
                                 <div class="col-md-6 mb-3">
@@ -768,7 +769,7 @@ $recentLogins = $recentStmt->fetchAll();
                                         <td>
                                             <span class="badge bg-primary">
                                                 <i class="fas fa-network-wired me-1"></i>
-                                                <?php echo $_SERVER['REMOTE_ADDR']; ?>
+                                                <?php echo $functions->escape($currentIp); ?>
                                             </span>
                                         </td>
                                         <td>
