@@ -2983,11 +2983,61 @@
             return !!document.getElementById('authTrigger');
         }
 
+        /* v2.19.8 · T2-#3：收藏角标就地刷新。
+           以服务端返回的 favCount 为准，不做本地自增自减（快速连点/并发会漂）。
+           逐个展示点精确写回：桌面 rail 与移动 chips 的 [data-cat-id]；
+           找不到对应元素就安静放弃，只保留 toast，不盲改整片区块数字。 */
+        function syncFavCount(favCount) {
+            if (typeof favCount !== 'number' || !isFinite(favCount) || favCount < 0) {
+                return;
+            }
+
+            var favCat = document.body ? document.body.getAttribute('data-fav-cat') : '';
+
+            if (!favCat || favCat === '0') {
+                return;
+            }
+
+            var nodes = document.querySelectorAll('[data-cat-id="' + favCat + '"]');
+            var i;
+
+            for (i = 0; i < nodes.length; i++) {
+                nodes[i].textContent = String(favCount);
+            }
+
+            /* 当前视图正停在这一组时，「当前视图 N 个」与角标同源 */
+            var activeSelectors = ['.rail-item.is-active', '.mcat.is-active'];
+
+            for (i = 0; i < activeSelectors.length; i++) {
+                var active = document.querySelector(activeSelectors[i]);
+
+                if (active && active.getAttribute('data-category') === favCat && sectionCount) {
+                    sectionCount.textContent = '当前视图 ' + favCount + ' 个';
+                }
+            }
+        }
+
+        /* 同一个站点可能在桌面与移动两处同时渲染，星标状态要一起刷新 */
+        function syncStarForUrl(url, starred, exceptCard) {
+            if (!url) {
+                return;
+            }
+
+            var cards = document.querySelectorAll('.site-card');
+            var i;
+
+            for (i = 0; i < cards.length; i++) {
+                if (cards[i] !== exceptCard && cards[i].getAttribute('data-url') === url) {
+                    updateStarIcon(cards[i], starred);
+                }
+            }
+        }
+
         function toggleStar(card) {
             var data = cardData(card);
 
             if (isGuest()) {
-                showToast('请先登录后再收藏');
+                showToast('登录后可收藏到「我的导航」，还能导入书签、生成分享');
 
                 var trigger = document.getElementById('authTrigger');
 
@@ -3005,6 +3055,8 @@
                 if (res && res.ok) {
                     var starred = res.starred === 1;
                     updateStarIcon(card, starred);
+                    syncStarForUrl(data.url, starred, card);
+                    syncFavCount(res.favCount);
                     showToast(res.created ? '已收藏到你的导航' : (starred ? '已收藏' : '已取消收藏'));
                 } else {
                     showToast((res && res.error) || '操作失败');

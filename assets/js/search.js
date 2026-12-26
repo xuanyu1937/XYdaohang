@@ -366,6 +366,106 @@
         return { sites: sites, cats: cats };
     }
 
+    /* v2.19.8 · T2-#2 ------------------------------------------------------------------
+       首页的联想索引只来自 DOM，而 DOM 只有首屏分片（每组 12 / 3 条）。以前搜索 gitee、
+       临泉 这类"在库里但不在首屏"的词，联想直接回「未找到」，点「站内搜索」却又能命中
+       —— 因为站内搜索走 api/home_list.php?q= 全站查。两套口径。
+       这里在"语料不完整"时按需补一次 api/search_index.php（与首页同源可见性），
+       补不到也绝不谎报「未找到」。
+       ---------------------------------------------------------------------------------- */
+    function navTotalHint() {
+        if (!document.body) {
+            return 0;
+        }
+
+        var total = parseInt(document.body.getAttribute('data-nav-total') || '0', 10);
+
+        return isNaN(total) ? 0 : total;
+    }
+
+    function mergeSites(list) {
+        var byId = {};
+        var out = [];
+        var i;
+        var key;
+
+        for (i = 0; i < data.sites.length; i++) {
+            byId[String(data.sites[i].id)] = data.sites[i];
+        }
+
+        for (i = 0; i < list.length; i++) {
+            key = String(list[i].id);
+
+            if (!byId[key]) {
+                byId[key] = list[i];
+                continue;
+            }
+
+            var merged = {};
+            var k;
+
+            for (k in byId[key]) {
+                if (Object.prototype.hasOwnProperty.call(byId[key], k)) {
+                    merged[k] = byId[key][k];
+                }
+            }
+
+            /* 服务端字段优先（alias/tags 只有服务端有；老库缺列时该字段缺席，空串不覆盖） */
+            for (k in list[i]) {
+                if (Object.prototype.hasOwnProperty.call(list[i], k) && list[i][k] !== '') {
+                    merged[k] = list[i][k];
+                }
+            }
+
+            byId[key] = merged;
+        }
+
+        for (key in byId) {
+            if (Object.prototype.hasOwnProperty.call(byId, key)) {
+                out.push(byId[key]);
+            }
+        }
+
+        return out;
+    }
+
+    function ensureFullIndex() {
+        if (!data || data.complete) {
+            return Promise.resolve(data);
+        }
+
+        if (data.fullPromise) {
+            return data.fullPromise;
+        }
+
+        data.fullPromise = window.fetch('api/search_index.php', {
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        }).then(function (response) {
+            return response.ok ? response.json() : null;
+        }).then(function (json) {
+            if (json && Array.isArray(json.sites)) {
+                data.sites = mergeSites(json.sites);
+
+                if (Array.isArray(json.categories) && json.categories.length) {
+                    data.cats = json.categories;
+                }
+
+                data.complete = true;
+            }
+
+            data.fullPromise = null;
+
+            return data;
+        }).catch(function () {
+            data.fullPromise = null;
+
+            return data;
+        });
+
+        return data.fullPromise;
+    }
+
     function loadData() {
         if (data) {
             return Promise.resolve(data);
@@ -377,6 +477,11 @@
 
         if (document.querySelector('.site-card')) {
             data = buildFromDom();
+            /* v2.19.8 · T2-#2：首页只渲染首屏分片，DOM 索引天然不完整。
+               complete=false 时 renderSuggest 会先补全全站索引再判定，
+               不把"首屏没渲染"当成"没有这个站"。 */
+            var domTotal = navTotalHint();
+            data.complete = domTotal > 0 && data.sites.length >= domTotal;
             return Promise.resolve(data);
         }
 
@@ -388,12 +493,13 @@
         }).then(function (json) {
             data = {
                 sites: Array.isArray(json.sites) ? json.sites : [],
-                cats: Array.isArray(json.categories) ? json.categories : []
+                cats: Array.isArray(json.categories) ? json.categories : [],
+                complete: true
             };
 
             return data;
         }).catch(function () {
-            data = { sites: [], cats: [] };
+            data = { sites: [], cats: [], complete: false };
             dataPromise = null;
 
             return data;
@@ -1164,7 +1270,51 @@
             return el('div', 'ss-hint', '语义匹配：已为你扩展「' + parsed.semantic.terms.slice(0, 4).join(' ') + '」等关键词');
         }
 
+        var lastSuggestQuery = '';
+
+        /* 语料不完整时的占位：先说"正在检索全部站点"，再按补全结果二选一。
+           补全成功且有命中 → 正常渲染；补不到 → 中性文案，绝不写「未找到」。 */
+        function renderPendingEmpty(query) {
+            clear();
+
+            panel.appendChild(el('div', 'ss-hint', '正在检索全部站点…'));
+
+            ensureFullIndex().then(function (full) {
+                if (lastSuggestQuery !== query) {
+                    return;
+                }
+
+                /* 补全成功：交回标准分支，由它决定渲染命中列表还是「未找到」。
+                   补不到：给中性文案，绝不写「未找到」。 */
+                if (full && full.complete) {
+                    renderSuggest(query);
+                    return;
+                }
+
+                clear();
+
+                var empty = el('div', 'ss-empty');
+                empty.appendChild(el('div', 'ss-empty-title', '首屏没有匹配项，按回车搜索全部站点'));
+                empty.appendChild(el('div', 'ss-empty-text', '全部站点索引暂时取不到，可先用站内搜索'));
+
+                var actions = el('div', 'ss-empty-actions');
+                var searchBtn = el('button', 'ss-action', '站内搜索「' + query + '」');
+                searchBtn.type = 'button';
+                searchBtn.addEventListener('click', function () {
+                    if (opts.onSubmit) {
+                        opts.onSubmit(query);
+                    }
+                });
+                actions.appendChild(searchBtn);
+                empty.appendChild(actions);
+                panel.appendChild(empty);
+                panel.hidden = false;
+                markActive(-1);
+            });
+        }
+
         function renderSuggest(query) {
+            lastSuggestQuery = query;
             clear();
 
             return loadData().then(function (data) {
@@ -1205,6 +1355,14 @@
                 }
 
                 if (!result.sites.length && !result.cats.length && opts.interactive) {
+                    /* 语料只是首屏切片时，先补全再判定。 */
+                    if (!data.complete) {
+                        renderPendingEmpty(query);
+                        panel.hidden = false;
+                        markActive(-1);
+                        return;
+                    }
+
                     var empty = el('div', 'ss-empty');
                     empty.appendChild(el('div', 'ss-empty-title', '未找到与「' + query + '」相关的内容'));
                     empty.appendChild(el('div', 'ss-empty-text', '可以将其添加为网址，或用搜索引擎搜索该词'));

@@ -85,7 +85,7 @@
 - `upgrade_*.sql` 多为幂等 UPDATE / 索引脚本；`upgrade_v2.18.1.sql` 中的 `ADD COLUMN` 在列已存在时会报 `Duplicate column`，忽略即可
 - 数据库变更版本只有两个：`v2.16.0`（`upgrade_v2.16.0.sql`，两个索引）与 `v2.18.1`（`upgrade_v2.18.1.sql`，`skipped` 枚举 + `skip_check` 列）；**v2.18.2 / v2.18.3 / v2.18.4 / v2.18.5 / v2.18.6 / v2.18.7 / v2.18.8 / v2.18.9 / v2.18.10 / v2.18.11 / v2.18.12 / v2.18.13 / v2.18.14 / v2.18.15 / v2.18.16 / v2.18.17 / v2.18.18 / v2.18.19 / v2.18.21 无任何数据库变更**
 
-### 升级到当前版本 v2.19.8（2026-12-03）
+### 升级到当前版本 v2.19.9（2026-12-26）
 
 | 你的当前版本 | 需要执行的 SQL | 说明 |
 | --- | --- | --- |
@@ -103,6 +103,7 @@
 
 | 版本 | 一句话 |
 | --- | --- |
+| v2.19.9 | **首页体验与口径修复**：页头一级入口、搜索面板误报修复、收藏角标按 is_starred 计数、数字口径标注；**无需执行 SQL** |
 | v2.19.8 | **修复手机端卡片主体偶发空白**：全站移除 `content-visibility` / `contain-intrinsic-size` 4 段规则（卡片与分组）；**无需执行 SQL** |
 | v2.19.7 | **清理归档 + 入场动画重播 + SW 改 SWR**：删除 docs/screens 历史截图与 SCORE/API 旧快照；模式切换重播卡片入场动画（尊重 reduced-motion）；Service Worker 静态资源改 stale-while-revalidate，修复手机端旧缓存卡旧脚本；无数据库变更 |
 | v2.19.6 | **停用图标本地化**：后台批量补齐 / 外链本地化入口、CLI、服务类物理删除；已本地化条目按 `logo_remote` 还原外链；渲染兜底链不变 |
@@ -247,7 +248,7 @@
 - 完整变更记录见 [CHANGELOG.md](CHANGELOG.md)
 - 版本发布与安装包下载见 [Releases](https://github.com/xuanyu1937/XYdaohang/releases)
 
-当前版本：`VERSION` / `config/version.php` / `includes/bootstrap.php` / `includes/ConfigManager.php` / `api/index.php` = **2.19.8**（2026-12-03）；静态资源 `?v=` 与 PWA 缓存名同为 `2.19.8`。
+当前版本：`VERSION` / `config/version.php` / `includes/bootstrap.php` / `includes/ConfigManager.php` / `api/index.php` = **2.19.9**（2026-12-26）；静态资源 `?v=` 与 PWA 缓存名同为 `2.19.9`。
 
 ## 📄 许可证
 

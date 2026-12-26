@@ -498,10 +498,10 @@ $hasLinks = $totalLinks > 0;
             }
         })();
     </script>
-    <link rel="stylesheet" href="assets/css/apple-tokens.css?v=2.19.8">
-    <link rel="stylesheet" href="assets/css/nav.css?v=2.19.8">
-    <link rel="stylesheet" href="assets/css/category-quick-add.css?v=2.19.8">
-    <script src="assets/js/category-quick-add.js?v=2.19.8" defer></script>
+    <link rel="stylesheet" href="assets/css/apple-tokens.css?v=2.19.9">
+    <link rel="stylesheet" href="assets/css/nav.css?v=2.19.9">
+    <link rel="stylesheet" href="assets/css/category-quick-add.css?v=2.19.9">
+    <script src="assets/js/category-quick-add.js?v=2.19.9" defer></script>
     <style>
         /* ------------------------------ 我的导航页 ------------------------------ */
         .my-main {
@@ -2389,7 +2389,7 @@ $hasLinks = $totalLinks > 0;
             <div class="my-head">
                 <div class="my-head-title">
                     <h2>我的网址</h2>
-                    <span class="my-head-count" id="linkCount"><?php echo $totalLinks; ?> 个网址 · <?php echo count($visibleGroups); ?> 个分组</span>
+                    <span class="my-head-count" id="linkCount"><?php echo $totalLinks; ?> 个网址 · <?php echo count($visibleGroups); ?> 个分组（含私密）</span>
                 </div>
 
                 <div class="my-actions">
@@ -7662,6 +7662,6 @@ DELETE /api/sites.php       删除网址</code></pre>
         })();
     </script>
     <script src="assets/js/pinyin-pro.min.js" defer></script>
-<script src="assets/js/search.js?v=2.19.8" defer></script>
+<script src="assets/js/search.js?v=2.19.9" defer></script>
 </body>
 </html>

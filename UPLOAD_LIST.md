@@ -1,10 +1,27 @@
-# 轩宇-导航 部署清单（当前版本 v2.19.8）
+# 轩宇-导航 部署清单（当前版本 v2.19.9）
 
 线上地址：http://dh.pxyblog.top/
 运行环境：IIS/Apache + PHP 8.1+ + MySQL 5.7+
-当前版本：**v2.19.8**（2026-12-03）
+当前版本：**v2.19.9**（2026-12-26）
 
-## 本版变动（v2.19.8，2026-12-03）
+## 本版变动（v2.19.9，2026-12-26）
+
+> **首页体验与统计口径修复（四项）**：页头一级入口、搜索面板误报修复、收藏角标按 `is_starred` 计数、数字口径标注；已与 v2.19.8 的 content-visibility 修复合并。**无需执行 SQL**。
+
+| 文件 | 变动 |
+| --- | --- |
+| `index.php` | 页头匿名/登录一级入口、`data-nav-total`/`data-nav-rendered`/`data-fav-cat`、收藏计数与口径文案 |
+| `my.php`、`sites.php`、`admin/index.php` | 数字口径文案（含私密 / 全站） |
+| `api/user_sites.php` | 新增 `navStarCount()`，`star_toggle` 返回 `favCount` |
+| `assets/js/search.js` | 首屏 DOM 语料不完整时按需拉取 `api/search_index.php` 补全，避免误报未找到 |
+| `assets/js/nav.js` | 按服务端 `favCount` 同步收藏角标与星标；匿名收藏提示登录 |
+| `assets/css/nav.css` | 页头一级入口样式与窄屏适配 |
+| 版本号 | `VERSION`、`config/version.php`、`includes/bootstrap.php`、`includes/ConfigManager.php`、`api/index.php`、`sw.js` 缓存名、相关 PHP 的资源 `?v=` 升到 2.19.9 |
+| 其余 | `404.php`、`500.php`、`about.php`、`contact.php`、`detail.php`、`share.php` 仅资源版本号变化 |
+
+**数据库**：无需执行 SQL。**验证**：匿名页头可见登录/注册入口；搜索「gitee」等首屏外站点能命中；收藏/取消收藏后角标即时变化；登录后页头可见「我的导航」，管理员可见「管理后台」；无新增控制台报错。
+
+## 上一版变动（v2.19.8，2026-12-03）
 
 > **手机端卡片主体偶发空白缺陷修复（方案 A：全站移除 content-visibility）**。卡片与分组的渲染跳过（`content-visibility: auto` + `contain-intrinsic-size`）导致手机端偶发空白，整段删除相关规则，不改网格列宽/间距/圆角/颜色/字号，不动 PHP/JS/图标回退链与数据库。资源 `?v=` 与 PWA 缓存名同步升到 2.19.8。
 

@@ -150,8 +150,8 @@ if (is_file($changelogPath) && is_readable($changelogPath)) {
         })();
     </script>
 
-    <link rel="stylesheet" href="assets/css/apple-tokens.css?v=2.19.8">
-    <link rel="stylesheet" href="assets/css/nav.css?v=2.19.8">
+    <link rel="stylesheet" href="assets/css/apple-tokens.css?v=2.19.9">
+    <link rel="stylesheet" href="assets/css/nav.css?v=2.19.9">
     <link rel="stylesheet" href="assets/css/page.css?v=<?php echo APP_VERSION; ?>">
 </head>
 <body data-monitor="0">
@@ -299,6 +299,6 @@ if (is_file($changelogPath) && is_readable($changelogPath)) {
             });
         })();
     </script>
-<script src="assets/js/search.js?v=2.19.8" defer></script>
+<script src="assets/js/search.js?v=2.19.9" defer></script>
 </body>
 </html>

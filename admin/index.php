@@ -337,11 +337,12 @@ $currentVersion = defined('APP_VERSION') ? APP_VERSION : '1.1.3';
                                 <div class="card-body">
                                     <div class="d-flex justify-content-between align-items-center">
                                         <div>
-                                            <h6 class="card-subtitle mb-2 text-muted">导航总数</h6>
+                                            <h6 class="card-subtitle mb-2 text-muted">导航总数（全站）</h6>
                                             <h3 class="card-title mb-0"><?php echo number_format($stats['total_links']); ?></h3>
                                             <small class="text-info">
                                                 <i class="fas fa-link"></i> <?php echo $stats['active_links']; ?> 个活跃
                                             </small>
+                                            <small class="text-muted d-block mt-1">含私密分组与其他用户；前台公开视图另计</small>
                                         </div>
                                         <div class="stat-icon stat-info">
                                             <i class="fas fa-link text-white"></i>
@@ -656,7 +657,7 @@ $currentVersion = defined('APP_VERSION') ? APP_VERSION : '1.1.3';
                                             <div class="border rounded p-3">
                                                 <i class="fas fa-folder fa-2x text-info mb-2 d-block"></i>
                                                 <h4><?php echo number_format($stats['total_categories']); ?></h4>
-                                                <p class="text-muted mb-0">分类总数</p>
+                                                <p class="text-muted mb-0">分类总数（含私密分组）</p>
                                             </div>
                                         </div>
                                         <div class="col-md-3 mb-3">

@@ -1475,6 +1475,49 @@ body[data-monitor="0"] .site-clicks {
     gap: 8px;
 }
 
+/* v2.19.8 · T2-#1：匿名访客的「登录 / 注册」必须有可见文字。
+   旧版只有 aria-label / title，视觉上是一个无名头像，访客找不到登录入口。
+   用独立类名，避免被 .user-summary .user-name { display:none } 的窄屏规则吞掉。 */
+.auth-links .user-guest-label {
+    font-size: var(--a-fs-fine);
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    color: inherit;
+}
+
+/* v2.19.8 · T2-#1：登录后页头一级的「我的导航 / 管理后台」。
+   复用 .tool-btn 的既有盒模型，只补图标槽与文字，不重写按钮外观。 */
+.header-shortcut {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    text-decoration: none;
+}
+
+.header-shortcut svg {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 20px;
+}
+
+.header-shortcut-label {
+    font-size: var(--a-fs-fine);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* 窄屏页头空间紧张：只留图标，触控区仍由 .tool-btn 的 44×44 保证 */
+@media (max-width: 920px) {
+    .header-shortcut {
+        padding: 0 7px;
+    }
+
+    .header-shortcut-label {
+        display: none;
+    }
+}
+
 
 
 .mode-switch {

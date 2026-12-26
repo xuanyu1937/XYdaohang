@@ -40,6 +40,28 @@ if (!$user) {
 }
 
 $userId = (int) $user['id'];
+
+/**
+ * v2.19.8 · T2-#3：「我的收藏」角标 = is_starred = 1 的条数。
+ *
+ * 为什么不能按行数/分类条数算：取消收藏走的是
+ *   UPDATE nav_links SET is_starred = CASE WHEN is_starred = 1 THEN 0 ELSE 1 END
+ * 只切标记、不删行，条目也仍留在原分类里 —— 按行数统计永远不变。
+ *
+ * 可见性与首页 nav_links 查询的「本人视图」分支逐条对齐
+ * （user_id + is_active = 1 + deleted_at IS NULL），只多一条 is_starred = 1，
+ * 保证角标和首页列表同源，不另立一套筛选条件。
+ */
+function navStarCount(PDO $db, int $userId): int
+{
+    $stmt = $db->prepare(
+        'SELECT COUNT(*) FROM nav_links
+         WHERE user_id = ? AND is_active = 1 AND deleted_at IS NULL AND is_starred = 1'
+    );
+    $stmt->execute([$userId]);
+
+    return (int) $stmt->fetchColumn();
+}
 $db = Database::getInstance()->getConnection();
 // 前端既可以用表单编码，也可以直接发 application/json 的整个请求体。
 // PHP 不会自动把 JSON body 填进 $_POST，这里合并一次，
@@ -895,11 +917,22 @@ switch ($action) {
                 $readStmt->execute([$id, $userId]);
                 $starred = !empty($readStmt->fetch()['is_starred']) ? 1 : 0;
 
-                $functions->jsonResponse(['ok' => true, 'starred' => $starred, 'created' => false]);
+                $functions->jsonResponse([
+                    'ok' => true,
+                    'starred' => $starred,
+                    'created' => false,
+                    'favCount' => navStarCount($db, $userId),
+                ]);
             }
 
             $newId = navStarCreateFromUrl($db, $functions, $siteInfo, $userId, $url);
-            $functions->jsonResponse(['ok' => true, 'starred' => 1, 'created' => true, 'id' => $newId]);
+            $functions->jsonResponse([
+                'ok' => true,
+                'starred' => 1,
+                'created' => true,
+                'id' => $newId,
+                'favCount' => navStarCount($db, $userId),
+            ]);
         } catch (Throwable $error) {
             $message = $error->getMessage();
             $isClientError = strpos($message, '收藏上限') !== false;

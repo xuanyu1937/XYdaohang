@@ -329,6 +329,7 @@ $jsonLd = [
     <h1>全部网站索引</h1>
     <p class="lead">
         当前视图 <strong><?php echo $totalSites; ?></strong> 个站点，分 <strong><?php echo $totalCategories; ?></strong> 个分类。
+        此处只计公开站点，私密分组与其他用户的条目不在其中。
         点站点名进入站内详情页（简介、标签、二维码）。
     </p>
 

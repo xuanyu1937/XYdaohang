@@ -1,5 +1,16 @@
 # 轩宇-导航 · 版本记录
 
+## v2.19.9（2026-12-26）
+
+**首页体验与统计口径修复（四项）**。本版把基于 v2.19.7 制作的 8 文件补丁与线上 v2.19.8（移除 content-visibility）做了三路合并，保留了两边改动；无数据库变更。
+
+- **#1 匿名可发现性与页头一级入口**：匿名页头直接显示可见的「登录 / 注册」文字按钮；登录后页头一级区显示「我的导航」，管理员额外出「管理后台」；原头像下拉菜单保留不动。涉及 `index.php`、`assets/css/nav.css`、`assets/js/nav.js`。
+- **#2 搜索面板误报「未找到」**：联想面板原来只索引首屏 DOM 卡片（首页每组只渲染前 12 条），大部分站点不在索引里。现在 `index.php` 输出 `data-nav-total` / `data-nav-rendered`，`assets/js/search.js` 在 DOM 语料不完整时按需拉取 `api/search_index.php`（与首页同源可见性）补全索引，不再对真实存在的站点误报未找到。涉及 `index.php`、`assets/js/search.js`。
+- **#3 收藏角标不刷新**：收藏角标改为按 `is_starred = 1` 的收藏条数计算（不是收藏分组条数）。`api/user_sites.php` 新增 `navStarCount()`，`star_toggle` 响应带回 `favCount`；`assets/js/nav.js` 以服务端返回值为准同步桌面 rail 与移动 chips 的计数/星标。涉及 `api/user_sites.php`、`index.php`、`assets/js/nav.js`。
+- **#4 数字口径标注**：前台站点数标注「仅公开」、`sites.php` 增加说明、`my.php` 的「（含私密）」、后台「导航总数（全站）」「分类总数（含私密分组）」；不改数据。涉及 `index.php`、`sites.php`、`my.php`、`admin/index.php`。
+- 版本号同步：`VERSION`、`config/version.php`、`includes/bootstrap.php`、`includes/ConfigManager.php`、`api/index.php`、`sw.js` 缓存名、上述 PHP 的资源 `?v=` 升到 2.19.9。
+- **无需执行 SQL**。
+
 ## v2.19.8（2026-12-03）
 
 **修复手机端卡片主体偶发空白（方案 A：全站移除 content-visibility）**。卡片与分组上的渲染跳过（`content-visibility: auto` + `contain-intrinsic-size`）会让手机端部分卡片主体偶发不渲染，出现空白；本批整段删除相关规则，恢复常规渲染。只改 `assets/css/nav.css`，不改网格列宽/间距/圆角/颜色/字号，不追加 `!important` 或兜底规则，不动 PHP/JS/图标回退链、服务端数据与数据库。

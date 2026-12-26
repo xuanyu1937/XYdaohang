@@ -234,6 +234,19 @@ foreach ($rawLinks as $row) {
 
 $totalSites = count($links);
 
+/* v2.19.8 · T2-#3：「我的收藏」角标按 is_starred = 1 计，不按分类条数。
+   取消收藏只切 is_starred、不删行（条目仍留在原分类），
+   所以用分类条数当角标永远不会随动作变化。
+   $links 就是首页那套可见性查询的结果，直接数其中的 is_starred，不另立口径。 */
+$myFavCount = 0;
+$myFavCategoryId = 0;
+
+foreach ($links as $favLink) {
+    if (!empty($favLink['is_starred'])) {
+        $myFavCount++;
+    }
+}
+
 /* v2.19.0 P1-3：站点总数与列表同源（不再混用全库口径）。
    旧逻辑用「全库 is_active=1」统计（含其他用户与私有分类），与当前视图列表 42 条不一致。
    现在按当前视图用户 + is_active=1 + 分类非私有 + 未删除统计，与列表口径一致。
@@ -522,6 +535,20 @@ foreach ($sections as $visibleSection) {
     $visibleSiteTotal += (int) $visibleSection['count'];
 }
 
+/* v2.19.8 · T2-#2：首屏实际渲染的卡片数。
+   search.js 的联想首屏只索引 DOM 里的 .site-card，而首页按 NAV_FIRST_PAGE / NAV_OTHER_PAGE
+   分片渲染，DOM 条数通常少于 $visibleSiteTotal。两个数一起交给前端，
+   由前端判断「联想语料是否完整」——不完整时不得对名称/域名命中的词谎报「未找到」。 */
+$renderedCardTotal = 0;
+
+foreach ($sections as $renderedSection) {
+    $renderedCardTotal += count($renderedSection['cards']);
+
+    foreach ($renderedSection['children'] as $renderedChild) {
+        $renderedCardTotal += count($renderedChild['cards']);
+    }
+}
+
 /* chips 的每个分组计数同样取自 $sections（同一个 $buildGroup 结果），
    找不到对应 section 的分组说明它被完全去重掉了，chip 直接隐藏，
    避免出现「chip 有数字、页面里没有这一组」的悬空入口。 */
@@ -529,6 +556,17 @@ $sectionCountById = [];
 
 foreach ($sections as $sectionForCount) {
     $sectionCountById[(int) $sectionForCount['id']] = (int) $sectionForCount['count'];
+}
+
+/* v2.19.8 · T2-#3：只把「我的收藏」这一组的展示计数换成 is_starred 计数。
+   注意这里不动 $visibleSiteTotal（站点总数口径不因收藏动作变化），
+   也不动其它分组计数——避免为了修一个角标改掉整片数字。 */
+foreach ($railGroups as $favGroup) {
+    if (trim((string) $favGroup['name']) === '我的收藏') {
+        $myFavCategoryId = (int) $favGroup['id'];
+        $sectionCountById[$myFavCategoryId] = $myFavCount;
+        break;
+    }
 }
 
 $railGroups = array_values(array_filter($railGroups, static function (array $group) use ($sectionCountById): bool {
@@ -776,9 +814,9 @@ $navJsonLd = [
         })();
     </script>
 
-    <link rel="stylesheet" href="assets/css/apple-tokens.css?v=2.19.8">
-    <link rel="stylesheet" href="assets/css/nav.css?v=2.19.8">
-    <link rel="stylesheet" href="assets/css/category-quick-add.css?v=2.19.8">
+    <link rel="stylesheet" href="assets/css/apple-tokens.css?v=2.19.9">
+    <link rel="stylesheet" href="assets/css/nav.css?v=2.19.9">
+    <link rel="stylesheet" href="assets/css/category-quick-add.css?v=2.19.9">
     <!-- v2.16.0 · 首屏性能：pinyin-pro 有 320KB，但只服务拼音搜索。
          改为「用户碰搜索框时才加载」，首屏少下载 320KB；
          空闲或聚焦时预热，真正输入时通常已经就绪，不牺牲体验。
@@ -790,7 +828,7 @@ $navJsonLd = [
                 if (loaded || (window.pinyinPro && window.pinyinPro.pinyin)) { return; }
                 loaded = true;
                 var s = document.createElement('script');
-                s.src = 'assets/js/pinyin-pro.min.js?v=2.19.8';
+                s.src = 'assets/js/pinyin-pro.min.js?v=2.19.9';
                 s.async = true;
                 document.head.appendChild(s);
             };
@@ -810,10 +848,10 @@ $navJsonLd = [
             });
         })();
     </script>
-    <script src="assets/js/category-quick-add.js?v=2.19.8" defer></script>
+    <script src="assets/js/category-quick-add.js?v=2.19.9" defer></script>
     <script>window.NAV_USER_ID = <?php echo $currentUser ? (int) $currentUser['id'] : 0; ?>;</script>
-    <script src="assets/js/nav.js?v=2.19.8" defer></script>
-    <script src="assets/js/search.js?v=2.19.8" defer></script>
+    <script src="assets/js/nav.js?v=2.19.9" defer></script>
+    <script src="assets/js/search.js?v=2.19.9" defer></script>
     <noscript>
         <style>
             .site-status,
@@ -831,7 +869,10 @@ $navJsonLd = [
       data-view="<?php echo (int) $viewUserId; ?>"
       data-owner="<?php echo $isOwner ? '1' : '0'; ?>"
       data-target="<?php echo $functions->escape($defaultTarget); ?>"
-      data-logged-in="<?php echo $currentUser ? '1' : '0'; ?>"<?php echo $bodyStyle; ?>>
+      data-logged-in="<?php echo $currentUser ? '1' : '0'; ?>"
+      data-nav-total="<?php echo (int) $visibleSiteTotal; ?>"
+      data-nav-rendered="<?php echo (int) $renderedCardTotal; ?>"
+      data-fav-cat="<?php echo (int) $myFavCategoryId; ?>"<?php echo $bodyStyle; ?>>
     <a class="skip-link" href="#siteMain">跳到网站列表</a>
 
     <!-- v2.18.1 · 卡片星标图标只定义一次，每张卡用 <use> 引用（单卡省约 200 字节） -->
@@ -855,7 +896,7 @@ $navJsonLd = [
                         <h1 class="brand-title" translate="no"><?php echo $functions->escape($brandName); ?></h1>
                         <span class="brand-subtitle"><?php echo $functions->escape($brandSubtitle); ?></span>
                         <span class="brand-stats">
-                            当前视图 <strong class="js-visible-count"><?php echo $visibleSiteTotal; ?></strong> 个站点
+                            当前视图 <strong class="js-visible-count"><?php echo $visibleSiteTotal; ?></strong> 个站点（仅公开）
                             <?php if ($isOwner && $currentUser): ?>· 我的导航<?php endif; ?>
                         </span>
                     </span>
@@ -920,6 +961,20 @@ $navJsonLd = [
                 </button>
 
                 <?php if ($currentUser): ?>
+                    <?php /* v2.19.8 · T2-#1：把「我的导航 / 管理后台」提到页头一级，
+                             不再只藏在头像下拉里（T1 实测要 3 步才到）。
+                             窄屏只留图标，文字由 .header-shortcut-label 在 ≤920px 隐藏，
+                             避免挤爆移动端页头。 */ ?>
+                    <a class="tool-btn header-shortcut" href="my.php" aria-label="我的导航" title="我的导航">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"></path></svg>
+                        <span class="header-shortcut-label">我的导航</span>
+                    </a>
+                    <?php if ((int) $currentUser['is_admin'] === 1): ?>
+                        <a class="tool-btn header-shortcut" href="admin/index.php" aria-label="管理后台" title="管理后台">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"></path><circle cx="16" cy="7" r="2"></circle><circle cx="8" cy="17" r="2"></circle></svg>
+                            <span class="header-shortcut-label">管理后台</span>
+                        </a>
+                    <?php endif; ?>
                     <details class="user-menu" id="userMenu">
                         <summary class="tool-btn user-summary" aria-label="账号菜单：<?php echo $functions->escape($currentUser['username']); ?>">
                             <?php if ($displayAvatar !== ''): ?>
@@ -989,8 +1044,11 @@ $navJsonLd = [
                     <div class="auth-links">
                         <button type="button" class="tool-btn user-summary user-summary-guest" id="authTrigger"
                                 aria-label="登录<?php echo $registerEnabled ? ' / 注册' : ''; ?>"
-                                title="登录<?php echo $registerEnabled ? ' / 注册' : ''; ?>">
+                                title="登录后可收藏网址、导入浏览器书签、生成分享页">
                             <img class="user-avatar-img" src="<?php echo $defaultAvatarUrl; ?>" alt="" aria-hidden="true" width="28" height="28">
+                            <?php /* v2.19.8 · T2-#1：匿名访客必须有可见的「登录 / 注册」文字。
+                                     旧版只有 aria-label / title，视觉上是个无名头像，访客找不到登录口。 */ ?>
+                            <span class="user-guest-label">登录<?php echo $registerEnabled ? ' / 注册' : ''; ?></span>
                             <svg class="user-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="m6 9 6 6 6-6"></path>
                             </svg>
@@ -1155,7 +1213,7 @@ $navJsonLd = [
                 <nav class="rail-nav" id="railNav">
                     <button type="button" class="rail-item is-active" data-category="all" data-name="全部网站">
                         <span class="rail-label">全部</span>
-                        <span class="rail-count"><?php echo $visibleSiteTotal; ?></span>
+                        <span class="rail-count" data-cat-id="all"><?php echo $visibleSiteTotal; ?></span>
                     </button>
 
                     <?php foreach ($railGroups as $group): ?>
@@ -1167,7 +1225,7 @@ $navJsonLd = [
                                     data-name="<?php echo $functions->escape($group['name']); ?>"
                                     <?php echo $group['children'] ? 'aria-expanded="false"' : ''; ?>>
                                 <span class="rail-label"><?php echo $functions->escape($group['name']); ?></span>
-                                <span class="rail-count"><?php echo (int) $group['count']; ?></span>
+                                <span class="rail-count" data-cat-id="<?php echo $groupId; ?>"><?php echo (int) $group['count']; ?></span>
                                 <?php if ($group['children']): ?>
                                     <svg class="rail-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                                         <path d="m9 6 6 6-6 6"></path>
@@ -1183,7 +1241,7 @@ $navJsonLd = [
                                                 data-category="<?php echo (int) $child['id']; ?>"
                                                 data-name="<?php echo $functions->escape($child['name']); ?>">
                                             <span class="rail-label"><?php echo $functions->escape($child['name']); ?></span>
-                                            <span class="rail-count"><?php echo (int) $child['count']; ?></span>
+                                            <span class="rail-count" data-cat-id="<?php echo (int) $child['id']; ?>"><?php echo (int) $child['count']; ?></span>
                                         </button>
                                     <?php endforeach; ?>
                                 </div>
@@ -1207,13 +1265,13 @@ $navJsonLd = [
                     <div class="mobile-cats-track" id="mobileCatsTrack" role="tablist">
                         <button type="button" class="mcat is-active" role="tab" aria-selected="true"
                                 data-category="all" data-name="全部网站">
-                            <span>全部</span><span class="mcat-count"><?php echo $visibleSiteTotal; ?></span>
+                            <span>全部</span><span class="mcat-count" data-cat-id="all"><?php echo $visibleSiteTotal; ?></span>
                         </button>
                         <?php foreach ($railGroups as $group): ?>
                             <button type="button" class="mcat" role="tab" aria-selected="false"
                                     data-category="<?php echo (int) $group['id']; ?>"
                                     data-name="<?php echo $functions->escape($group['name']); ?>">
-                                <span><?php echo $functions->escape($group['name']); ?></span><span class="mcat-count"><?php echo (int) $group['count']; ?></span>
+                                <span><?php echo $functions->escape($group['name']); ?></span><span class="mcat-count" data-cat-id="<?php echo (int) $group['id']; ?>"><?php echo (int) $group['count']; ?></span>
                             </button>
                         <?php endforeach; ?>
                     </div>
