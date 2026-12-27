@@ -321,10 +321,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $mergeSummary = sprintf(
-            '%s：合并 %d 条重复映射，跳过 %d 条',
+            '%s：合并 %d 条重复映射，跳过 %d 条，清理失效映射 %d 条（目标/源已非公开或不存在）',
             $dryRun ? '预演完成（未写库）' : '合并完成',
             count($mergeResult['merged']),
-            (int) $mergeResult['skipped']
+            (int) $mergeResult['skipped'],
+            count($mergeResult['cleaned'] ?? [])
         );
         $message = $mergeSummary;
         $activeTab = 'backup';

@@ -129,10 +129,34 @@ if (!function_exists('navDuplicateEnsureTable')) {
     }
 }
 
+if (!function_exists('navPublicLinkCondition')) {
+    /**
+     * v2.19.11 修复（#345/#349）· 全站唯一的「公开条目」谓词 SQL 片段。
+     *
+     * 公开集合 = 首页访问用户可见的条目：is_active=1 + 未删除 + 分类非私密；
+     * 用户归属（n.user_id = 视图用户）由各调用点按语义自行追加。
+     * detail.php / 头部计数 / 相关推荐 / JSON-LD ItemList / sitemap-sites.php
+     * / llms.txt 全部复用这一片段，避免 detail 自己写一套判定再次漏拦。
+     *
+     * @return string 直接拼进 WHERE 的片段（以 AND 开头的条件组）
+     */
+    function navPublicLinkCondition($n = 'n', $c = 'c')
+    {
+        $n = preg_replace('/[^A-Za-z0-9_]/', '', (string) $n);
+        $c = preg_replace('/[^A-Za-z0-9_]/', '', (string) $c);
+
+        return " {$n}.is_active = 1 AND {$n}.deleted_at IS NULL AND COALESCE({$c}.is_private, 0) = 0 ";
+    }
+}
+
 if (!function_exists('navDupKeepTarget')) {
     /**
      * 查「这条 id 是否已被合并到别的条目」。
      * 返回保留条目 id；没有合并关系返回 0。
+     *
+     * v2.19.11 修复（#345②）· 保留目标必须【存在且公开】（启用 + 未删除 + 分类非私密）：
+     * 目标已被删/停用/转入私密分类的旧映射一律视为失效，返回 0，
+     * 让源条目走正常判定（公开则展示、非公开则 404），不再 301 到死链。
      */
     function navDupKeepTarget(PDO $db, $id)
     {
@@ -143,10 +167,25 @@ if (!function_exists('navDupKeepTarget')) {
         }
 
         try {
-            $stmt = $db->prepare('SELECT keep_id FROM nav_link_dupes WHERE dup_id = ? LIMIT 1');
+            $stmt = $db->prepare(
+                'SELECT keep_id FROM nav_link_dupes WHERE dup_id = ? LIMIT 1'
+            );
             $stmt->execute([$id]);
             $keepId = (int) $stmt->fetchColumn();
-            return $keepId > 0 ? $keepId : 0;
+
+            if ($keepId <= 0) {
+                return 0;
+            }
+
+            // 保留目标必须仍然存在且公开，否则映射视为失效
+            $check = $db->prepare(
+                'SELECT 1 FROM nav_links n
+                 LEFT JOIN categories c ON c.id = n.category_id
+                 WHERE n.id = ? AND ' . navPublicLinkCondition('n', 'c') . ' LIMIT 1'
+            );
+            $check->execute([$keepId]);
+
+            return $check->fetchColumn() ? $keepId : 0;
         } catch (Throwable $error) {
             return 0;
         }
@@ -236,22 +275,63 @@ if (!function_exists('navDupMergeAll')) {
     /**
      * 一次性幂等合并：把同键的多余条目并入 id 最小的一条，并写入 nav_link_dupes。
      *
-     * 规则：同一归一化 URL 下，id 最小者保留；其余写映射 → detail.php 301 到保留条目。
-     * 不删任何 nav_links 行（可回滚：删掉 nav_link_dupes 对应记录即恢复）。
+     * 规则（v2.19.11 修复 #345② 后）：
+     *   - 只在【公开集合】内做合并（navPublicLinkCondition），非公开条目不参与、
+     *     不写映射（它们在 detail.php 直接 404，不需要 301）；
+     *   - 同一归一化 URL 下，id 最小者保留；其余写映射 → detail.php 301 到保留条目；
+     *   - 写映射前保留目标已天然公开（分组源即公开集合），满足 #351 边界
+     *     「目标在公开集合内才留 301」；
+     *   - 清理失效映射：keep 目标已不公开/不存在的旧映射一律删除
+     *     （修 #345 的 35→25、36→30、54→53、101→34、106→32 这类死链）；
+     *     源条目公开与否不影响映射保留（#351 边界 1：116 软删但 116→115 照常 301）；
+     *   - 不删任何 nav_links 行（可回滚：删掉 nav_link_dupes 对应记录即恢复）。
      *
-     * @return array{merged: array<int, array{dup:int, keep:int, canonical:string}>, skipped: int}
+     * @return array{merged: array<int, array{dup:int, keep:int, canonical:string}>, skipped: int, cleaned: array<int, array{dup:int, keep:int}>}
      */
     function navDupMergeAll(PDO $db, $dryRun = false)
     {
-        $result = ['merged' => [], 'skipped' => 0];
+        $result = ['merged' => [], 'skipped' => 0, 'cleaned' => []];
 
         if (!navDuplicateEnsureTable($db)) {
             return $result;
         }
 
+        // ① 清理失效映射（无论 dryRun 都先算出来；dryRun 只报告不删）。
+        //    #351 边界 1：只按【keep 目标】公开性判断——源条目非公开（如已软删的 116）
+        //    不影响 116→115 这类有效映射保留（源 301 到公开目标正是预期行为）。
         try {
-            $rows = $db->query('SELECT id, url FROM nav_links WHERE deleted_at IS NULL ORDER BY id ASC')
-                ->fetchAll(PDO::FETCH_ASSOC);
+            $dupRows = $db->query(
+                'SELECT d.dup_id, d.keep_id FROM nav_link_dupes d
+                 LEFT JOIN nav_links nk ON nk.id = d.keep_id
+                 LEFT JOIN categories kc ON kc.id = nk.category_id
+                 WHERE COALESCE(nk.id, 0) = 0
+                    OR nk.deleted_at IS NOT NULL OR nk.is_active = 0
+                    OR COALESCE(kc.is_private, 1) = 1'
+            )->fetchAll(PDO::FETCH_ASSOC);
+
+            foreach ($dupRows as $row) {
+                $dupId = (int) $row['dup_id'];
+                $keepId = (int) $row['keep_id'];
+                $result['cleaned'][] = ['dup' => $dupId, 'keep' => $keepId];
+            }
+
+            if (!$dryRun && $result['cleaned']) {
+                $db->exec('DELETE FROM nav_link_dupes WHERE dup_id IN ('
+                    . implode(',', array_map('intval', array_column($result['cleaned'], 'dup')))
+                    . ')');
+            }
+        } catch (Throwable $error) {
+            // 清理失败不影响合并主流程
+        }
+
+        // ② 只对公开条目做同键合并（非公开条目 detail.php 直接 404，无需映射）
+        try {
+            $rows = $db->query(
+                'SELECT n.id, n.url FROM nav_links n
+                 LEFT JOIN categories c ON c.id = n.category_id
+                 WHERE' . navPublicLinkCondition('n', 'c') . '
+                 ORDER BY n.id ASC'
+            )->fetchAll(PDO::FETCH_ASSOC);
         } catch (Throwable $error) {
             return $result;
         }
@@ -317,6 +397,22 @@ if (!function_exists('navDupMark')) {
         }
 
         if (!navDuplicateEnsureTable($db)) {
+            return false;
+        }
+
+        // v2.19.11 修复（#345②）· 手动标记同样只允许把条目并入「存在且公开」的保留目标
+        try {
+            $check = $db->prepare(
+                'SELECT 1 FROM nav_links n
+                 LEFT JOIN categories c ON c.id = n.category_id
+                 WHERE n.id = ? AND' . navPublicLinkCondition('n', 'c') . ' LIMIT 1'
+            );
+            $check->execute([$keepId]);
+
+            if (!$check->fetchColumn()) {
+                return false;
+            }
+        } catch (Throwable $error) {
             return false;
         }
 

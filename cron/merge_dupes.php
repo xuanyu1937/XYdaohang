@@ -68,6 +68,13 @@ foreach ($result['merged'] as $item) {
     echo sprintf("  dup_id=%d -> keep_id=%d  %s\n", $item['dup'], $item['keep'], $item['canonical']);
 }
 
+// v2.19.11 修复（#345②）· 报告清理掉的死链映射（keep 目标非公开/不存在、或源条目非公开）
+echo '清理失效映射 ' . count($result['cleaned']) . " 条\n";
+
+foreach ($result['cleaned'] as $item) {
+    echo sprintf("  removed dup_id=%d -> keep_id=%d（目标/源已非公开或不存在）\n", $item['dup'], $item['keep']);
+}
+
 if (!$dryRun && $result['merged']) {
     $backupDir = dirname(__DIR__) . '/backups';
 

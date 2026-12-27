@@ -32,7 +32,7 @@ $text = <<<TXT
 
 - [首页]({$base}/): 分类分组的站点卡片，支持搜索、收藏、拖动排序
 - [全部站点索引]({$base}/sites.php): 一页看全所有收录站点
-- [站点详情页示例]({$base}/detail.php?id=29): 站点简介、分类、标签、二维码与相关推荐
+- [站点详情页示例]({$base}/detail.php?id=115): 站点简介、分类、标签、二维码与相关推荐
 - [只读接口]({$base}/api/home_list.php?group=0&offset=0&limit=12): `group`/`offset`/`limit`/`q` 四个参数，返回 JSON
 
 ## 收录范围

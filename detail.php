@@ -5,9 +5,20 @@
 require_once __DIR__ . '/includes/bootstrap.php';
 require_once 'includes/functions.php';
 require_once __DIR__ . '/includes/site_dupes.php';
+require_once __DIR__ . '/includes/Services.php';
 
 $functions = new Functions();
 $functions->recordVisit();
+
+/* v2.19.11 修复（#345①/#349）· 视图用户 = 首页访问用户：登录看自己，未登录看默认访客视图。
+   详情页只展示「该视图用户 + 公开集合」的条目，与首页展示口径完全同源。 */
+$detailUsers = new UserService($functions);
+$detailViewUserId = (int) $detailUsers->defaultViewUserId();
+$detailCurrentUser = $detailUsers->currentUser();
+
+if ($detailCurrentUser) {
+    $detailViewUserId = (int) $detailCurrentUser['id'];
+}
 
 $siteTitle = $functions->getSetting('site_title');
 $siteDescription = $functions->getSetting('site_description');
@@ -52,11 +63,11 @@ if ($keepTarget > 0) {
 
 $stmt = $db->prepare("
     SELECT n.*, c.name as category_name, COALESCE(c.is_private, 0) AS category_is_private
-    FROM nav_links n 
-    LEFT JOIN categories c ON n.category_id = c.id 
-    WHERE n.id = ? AND n.is_active = 1 AND n.deleted_at IS NULL AND COALESCE(c.is_private, 0) = 0
+    FROM nav_links n
+    LEFT JOIN categories c ON n.category_id = c.id
+    WHERE n.id = ? AND n.user_id = ? AND" . navPublicLinkCondition('n', 'c') . "
 ");
-$stmt->execute([$id]);
+$stmt->execute([$id, $detailViewUserId]);
 $link = $stmt->fetch();
 
 if (!$link) {
@@ -70,18 +81,66 @@ $link['clicks'] = ($link['clicks'] ?? 0) + 1;
 /**
  * v2.19.11 P0-2 · 相关推荐只取公开站：同一分类 + 启用 + 未删除 + 分类非私密，
  * 并且同属当前展示用户（与首页/站点索引同一套可见性）。
+ *
+ * v2.19.11 修复（#345③/#349）· 三步消重：
+ *   ① 候选先经 301 映射（navDupKeepTarget）归一化到保留条目；
+ *   ② 保留条目必须在公开集合内（同分类候选集合即公开集合）；
+ *   ③ 归一化后按 id 去重并排除自身 —— 消掉「115 页推荐 116（301 回自身）」
+ *      与「119 页同时列出 115/116 两份同一站」的问题。
  */
 $navRelatedUserId = (int) ($link['user_id'] ?? 0);
-$relatedStmt = $db->prepare("
-    SELECT n.* FROM nav_links n
-    INNER JOIN categories c ON c.id = n.category_id
-    WHERE n.category_id = ? AND n.id != ? AND n.is_active = 1 AND n.deleted_at IS NULL
-      AND COALESCE(c.is_private, 0) = 0 AND n.user_id = ?
-    ORDER BY COALESCE(n.clicks, 0) DESC
-    LIMIT 4
-");
-$relatedStmt->execute([$link['category_id'], $id, $navRelatedUserId]);
-$relatedLinks = $relatedStmt->fetchAll();
+$navRelatedCandidates = [];
+
+try {
+    $relatedStmt = $db->prepare("
+        SELECT n.* FROM nav_links n
+        INNER JOIN categories c ON c.id = n.category_id
+        WHERE n.category_id = ? AND n.user_id = ? AND" . navPublicLinkCondition('n', 'c') . "
+        ORDER BY COALESCE(n.clicks, 0) DESC, n.id ASC
+    ");
+    $relatedStmt->execute([$link['category_id'], $navRelatedUserId]);
+
+    foreach ($relatedStmt->fetchAll() as $navRelatedRow) {
+        $navRelatedCandidates[(int) $navRelatedRow['id']] = $navRelatedRow;
+    }
+} catch (Throwable $ignored) {
+    $navRelatedCandidates = []; // 查询失败时推荐区留空，不 500
+}
+
+$navRelatedSeen = [];
+$relatedLinks = [];
+
+foreach ($navRelatedCandidates as $navRelatedRow) {
+    $navRelatedRowId = (int) $navRelatedRow['id'];
+    $navRelatedKeep = navDupKeepTarget($db, $navRelatedRowId);
+    $navRelatedTargetId = $navRelatedKeep > 0 ? $navRelatedKeep : $navRelatedRowId;
+
+    // 归一化后指向详情页自身 → 不推荐
+    if ($navRelatedTargetId === $id) {
+        continue;
+    }
+
+    // 保留条目不在公开候选集合（跨分类/非公开）→ 放弃这条候选
+    if ($navRelatedKeep > 0 && !isset($navRelatedCandidates[$navRelatedKeep])) {
+        continue;
+    }
+
+    // 归一化后重复（同一保留条目只出现一次）
+    if (isset($navRelatedSeen[$navRelatedTargetId])) {
+        continue;
+    }
+
+    $navRelatedSeen[$navRelatedTargetId] = true;
+
+    // 渲染时用保留条目本身的数据（避免展示已合并的旧条目内容）
+    $relatedLinks[] = isset($navRelatedCandidates[$navRelatedTargetId])
+        ? $navRelatedCandidates[$navRelatedTargetId]
+        : $navRelatedRow;
+
+    if (count($relatedLinks) >= 4) {
+        break;
+    }
+}
 
 $urlParts = parse_url($link['url']);
 $domain = isset($urlParts['host']) ? $urlParts['host'] : $link['url'];
@@ -179,8 +238,7 @@ $detailJsonLd = [
 $detailTotalStmt = $db->prepare(
     "SELECT COUNT(*) FROM nav_links n
      LEFT JOIN categories c ON c.id = n.category_id
-     WHERE n.user_id = ? AND n.is_active = 1 AND n.deleted_at IS NULL
-       AND COALESCE(c.is_private, 0) = 0"
+     WHERE n.user_id = ? AND " . navPublicLinkCondition('n', 'c')
 );
 $detailTotalStmt->execute([$navRelatedUserId]);
 $detailTotalSites = (int) $detailTotalStmt->fetchColumn();
@@ -191,8 +249,7 @@ try {
     $detailAllStmt = $db->prepare(
         "SELECT n.id, n.url FROM nav_links n
          LEFT JOIN categories c ON c.id = n.category_id
-         WHERE n.user_id = ? AND n.is_active = 1 AND n.deleted_at IS NULL
-           AND COALESCE(c.is_private, 0) = 0
+         WHERE n.user_id = ? AND" . navPublicLinkCondition('n', 'c') . "
          ORDER BY n.id ASC"
     );
     $detailAllStmt->execute([$navRelatedUserId]);
