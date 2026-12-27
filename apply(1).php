@@ -2,10 +2,24 @@
 /**
  * 轩宇-导航 · 网站收录申请
  */
+// v2.19.11 · 本文件是 apply.php 的实现，禁止按文件名直接访问（P0-4）。
+// 判定只认请求目标文件名（SCRIPT_FILENAME），不看 Referer：
+// 直接请求 /apply(1).php 一律 301 到 /apply.php；通过 apply.php require 进来时
+// SCRIPT_FILENAME 是 apply.php，正常 200 且响应体不出现本文件名等旧信息。
+$navApplyScript = basename((string) ($_SERVER['SCRIPT_FILENAME'] ?? ($_SERVER['SCRIPT_NAME'] ?? '')));
+if ($navApplyScript === basename(__FILE__)) {
+    // 绝对路径 301 到 /apply.php（兼容站点在子目录部署时取当前目录）
+    $navApplyDir = rtrim(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/'))), '/');
+    header('Location: ' . $navApplyDir . '/apply.php', true, 301);
+    exit;
+}
+unset($navApplyScript, $navApplyDir);
+
 require_once __DIR__ . '/includes/bootstrap.php';
 require_once 'includes/functions.php';
 require_once 'includes/TemplateParser.php';
 require_once __DIR__ . '/includes/site_links.php';
+require_once __DIR__ . '/includes/site_dupes.php';
 
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\SMTP;
@@ -116,7 +130,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'fetch_site_info') {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $functions->requireSameOrigin();
     
-    // v2.19.10：同一 IP 一小时内最多提交 5 次申请（按 applications 表实际入库记录计数，
+    // v2.19.11：同一 IP 一小时内最多提交 5 次申请（按 applications 表实际入库记录计数，
     // 不受清 cookie / 换 session 影响）。
     $submitIp = (string) $functions->getClientIp();
     $applyLimitMax = 5;
@@ -169,12 +183,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
-        $checkStmt = $db->prepare("SELECT id FROM applications WHERE site_url = ? AND status = 'pending'");
-        $checkStmt->execute([$siteUrl]);
-        
-        if ($checkStmt->fetch()) {
-            $error = '该网址已提交申请，请勿重复提交';
+        // v2.19.11 · 归一化 URL 查重：已收录的直接拒绝，待审核的同样不让重复提交
+        $navApplyCanonical = navCanonicalUrl($siteUrl);
+        $navApplyDup = $navApplyCanonical !== '' ? navDupDetectAndRecord($db, $siteUrl) : ['dup' => false, 'id' => 0];
+
+        if (!empty($navApplyDup['dup'])) {
+            $error = '该网址已收录，无需重复申请';
         } else {
+            $checkStmt = $db->prepare("SELECT id, site_url FROM applications WHERE status = 'pending'");
+            $checkStmt->execute();
+            $navApplyPending = false;
+
+            foreach ($checkStmt->fetchAll() as $navApplyRow) {
+                if (navCanonicalUrl((string) $navApplyRow['site_url']) === $navApplyCanonical) {
+                    $navApplyPending = true;
+                    break;
+                }
+            }
+
+            if ($navApplyPending) {
+                $error = '该网址已提交申请，请勿重复提交';
+            } else {
             $siteLogo = '';
             if (isset($_FILES['site_logo']) && $_FILES['site_logo']['error'] === UPLOAD_ERR_OK) {
                 $uploadDir = 'uploads/logos/';
@@ -292,6 +321,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $error = '提交失败，请稍后重试';
                 error_log("数据库插入失败: " . implode(", ", $stmt->errorInfo()));
+            }
             }
         }
     }

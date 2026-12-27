@@ -74,7 +74,7 @@
     }
 
     /* ----------------------------------------------------------------------
-       拼音支持（首页已随页面加载 pinyin-pro，其余页面懒加载）
+       拼音支持（v2.19.11 起彻底按需：首页也在首次聚焦/输入搜索框时才加载 pinyin-pro）
        ---------------------------------------------------------------------- */
 
     var pinyinLoading = false;
@@ -1008,10 +1008,10 @@
             chain.push(site.logo);
         }
 
-        // v2.18.1 · 与首页一致：本地图标 → 站点自身 → 仅一个第三方兜底
+        // v2.19.11 · 与首页一致的两级链：本地缓存图标 → 原站 favicon.ico；
+        // 第三方 api.iowen.cn 已下线（不再进入兜底链），失败直接首字母块。
         if (site.host) {
             chain.push('https://' + site.host + '/favicon.ico');
-            chain.push('https://api.iowen.cn/favicon/' + site.host + '.png');
         }
 
         return chain;
@@ -1965,10 +1965,11 @@
     function init() {
         if (initIndexMode()) {
             initCardHighlight();
-            ensurePinyin();
 
-            /* v2.16.0 · 拼音库异步到达：清掉 nav.js 缓存过的空拼音，
-               再触发一次输入事件，让首屏结果从「仅汉字」升级为「拼音也能搜」 */
+            /* v2.19.11 · 拼音库彻底按需：首屏不再无条件 ensurePinyin()（等于首屏必下 320KB）。
+               只有两种情况才加载：① 用户真正在搜索框里输入（input 事件调用 sitePinyin → ensurePinyin）；
+               ② 搜索框首次获得焦点（首页内联脚本里已绑定 focus/input 预热）。
+               库到达后清理 card 拼音缓存并通知 nav.js 重算，首屏结果照常升级为「拼音也能搜」。 */
             onPinyinReady(function () {
                 toArray(document.querySelectorAll('.site-card')).forEach(function (card) {
                     delete card.__pinyinCache;

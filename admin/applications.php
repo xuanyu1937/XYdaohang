@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/bootstrap.php';
 require_once '../includes/functions.php';
+require_once '../includes/site_dupes.php';
 require_once '../includes/TemplateParser.php';
 
 use PHPMailer\PHPMailer\PHPMailer;
@@ -103,7 +104,20 @@ if (isset($_GET['action']) && isset($_GET['id'])) {
         
         if ($application) {
             $resolvedCategoryId = navResolveApplicationCategory($db, $application['category_id'] ?? 0);
-            
+
+            // v2.19.11 · 归一化 URL 同键即拒：同一网址不重复收录（申请仍标记为已通过，
+            // 只是不再往 nav_links 里插第二条；详情页会 301 到已有条目）
+            $appDup = navDupDetectAndRecord($db, (string) $application['site_url']);
+
+            if ($appDup['dup']) {
+                $dupSkipStmt = $db->prepare("UPDATE applications SET status = 'approved' WHERE id = ?");
+                $dupSkipStmt->execute([$id]);
+                $message = '该网址已收录（id=' . (int) $appDup['id'] . '），已跳过重复写入';
+                $application = null;
+            }
+        }
+
+        if ($application) {
             $insertStmt = $db->prepare("
                 INSERT INTO nav_links (name, url, logo, description, category_id) 
                 VALUES (?, ?, ?, ?, ?)
@@ -228,7 +242,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     
                     if ($application) {
                         $resolvedCategoryId = navResolveApplicationCategory($db, $application['category_id'] ?? 0);
-                        
+
+                        // v2.19.11 · 批量通过同样按归一化 URL 拦截重复收录
+                        $appDup = navDupDetectAndRecord($db, (string) $application['site_url']);
+
+                        if ($appDup['dup']) {
+                            $db->prepare("UPDATE applications SET status = 'approved' WHERE id = ?")->execute([$id]);
+                            $successCount++;
+                            continue;
+                        }
+
                         $insertStmt = $db->prepare("
                             INSERT INTO nav_links (name, url, logo, description, category_id) 
                             VALUES (?, ?, ?, ?, ?)
@@ -565,8 +588,8 @@ function sendRejectionEmail($data) {
             color: #721c24;
         }
     </style>
-    <link rel="stylesheet" href="../assets/css/apple-tokens.css?v=2.19.10">
-    <link href="../assets/css/admin.css?v=2.19.10" rel="stylesheet">
+    <link rel="stylesheet" href="../assets/css/apple-tokens.css?v=2.19.11">
+    <link href="../assets/css/admin.css?v=2.19.11" rel="stylesheet">
 </head>
 <body>
     <?php include 'sidebar.php'; ?>

@@ -391,12 +391,12 @@ function navBuildCard(array $row, Functions $functions)
         $logoUrl = $functions->getLogoDisplayUrl($rawLogo);
         $chain = [];
 
-        /* v2.19.2 · 图标兜底链（顺序即优先级，见 nav.js 文件头硬规则）：
-           ① 本地缓存图标（后台「批量补齐本地图标」产出的 uploads/icons/…，命中则只留这一条）；
-           ② 原站 https；③ 原站 http（仅当站点本身是 http）；
-           ④ 第三方兜底：域名写在配置 NAV_ICON_PROXY 里，置空即表示关闭。
-           v2.19.1 曾把全部图标收敛到 api.iowen.cn 单点，证书过期致全站变字母块（P0 回归），
-           故第三方降级为最后一道可关闭兜底，绝不再当唯一来源。 */
+        /* v2.19.11 P0-3 · 图标链收敛为两级（与 astrbot #305/#307 对齐）：
+           ① 本地缓存图标 uploads/icons/…（命中则只留这一条）；
+           ② 其余：有自定义 logo 用自定义 logo，否则原站 favicon.ico；
+           两级都失败由前端显示域名首字母块（fallback_initial/bg/fg）。
+           第三方 api.iowen.cn 已彻底下线（NAV_ICON_PROXY 置空），不再进入链。
+           v2.19.1 曾把全部图标收敛到 api.iowen.cn 单点，证书过期致全站变字母块（P0 回归）。 */
         $isLocalLogo = $rawLogo !== ''
             && stripos(ltrim($rawLogo, '/'), 'uploads/icons/') === 0;
 
@@ -404,16 +404,11 @@ function navBuildCard(array $row, Functions $functions)
             $chain = [$logoUrl];
         } else {
             if ($logoUrl !== '') { $chain[] = $logoUrl; }
-            // ② 原站 https，③ 原站 http（仅当站点本身是 http）
             $chain[] = 'https://' . $host . '/favicon.ico';
-            if ($scheme === 'http') { $chain[] = 'http://' . $host . '/favicon.ico'; }
         }
 
-        // ④ 第三方兜底：域名写在配置里，置空即表示关闭
-        $iconProxy = defined('NAV_ICON_PROXY') ? NAV_ICON_PROXY : '';
-        if (!$isLocalLogo && $iconProxy !== '') {
-            $chain[] = sprintf($iconProxy, $host);
-        }
+        // 兼容：若站长手动在 config/site.php 填回了 NAV_ICON_PROXY，仍视为关闭（v2.19.11 硬下线）
+        // 不做 sprintf，避免历史配置让 iowen 复活。
 
         $chain = array_values(array_unique(array_filter($chain, function ($url) {
             return is_string($url) && $url !== '';

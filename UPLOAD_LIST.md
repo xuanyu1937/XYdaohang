@@ -1,8 +1,37 @@
-# 轩宇-导航 部署清单（当前版本 v2.19.10）
+# 轩宇-导航 部署清单（当前版本 v2.19.11）
 
 线上地址：http://dh.pxyblog.top/
 运行环境：IIS/Apache + PHP 8.1+ + MySQL 5.7+
-当前版本：**v2.19.10**（2026-12-27）
+当前版本：**v2.19.11**（2026-12-27）
+
+## 本版变动（v2.19.11，2026-12-27）
+
+> **审计收口版**：重复收录归一化合并（301 落库）、非公开条目真 404、favicon 去 iowen 两级链、`apply(1).php` 禁直访、协议自适应；另含 P1 体验与 SEO 清单。**无需执行 SQL**（新增 `nav_link_dupes` 映射表由代码自动建表）。
+
+| 文件 | 变动 |
+| --- | --- |
+| `includes/site_dupes.php`（新增） | URL 归一化 `navCanonicalUrl()`、映射表 `navDuplicateEnsureTable()`（`CREATE TABLE IF NOT EXISTS nav_link_dupes`）、`navDupKeepTarget()`、`navDupDetectAndRecord()`、`navDupMergeAll()`（幂等，`ON DUPLICATE KEY` + `rowCount` 只计新增） |
+| `cron/merge_dupes.php`（新增） | 一次性幂等合并脚本：管理员登录或 `?key=<cron_key>` 访问，`&dry=1` 预演；写 `backups/dupes-merge-*.json` 快照 |
+| `detail.php` | 被合并 id → 301 到保留条目；非公开/停用/删除/不存在一律真 404（`404.php`）；计数/相关推荐/JSON-LD 只算公开站；去 jQuery/Bootstrap/SweetAlert 与 `includes/asset_fallbacks.php`，原生 JS；`manifest` link；`og:image` 用站点 logo；`.detail-btn` 单行不折行 |
+| `index.php` | 首页分组按归一化 URL 去重（保留 id 最小）；`/index.php` → 301 `/`；`?q=` 搜索页 `noindex, follow`；移除 iowen 的 `dns-prefetch/preconnect`；拼音预热改为搜索框首次聚焦/输入时加载 |
+| `config/site.php`、`includes/site_card_build.php`、`my.php`、`assets/js/search.js` | `NAV_ICON_PROXY` 置空；图标两级链（本地缓存 → 原站 favicon.ico → 首字母）；删掉 iowen 链；`search.js` 去掉首屏 `ensurePinyin()` |
+| `includes/site_index_data.php` | `navPublicIndexLinks()` 按归一化 URL 去重（`sites.php` / `sitemap-sites.php` 共用） |
+| `api/home_list.php`、`api/search_index.php` | 列表/搜索索引按归一化 URL 去重（保留 id 最小） |
+| `api/sites.php`、`api/user_sites.php` | 同键重复拦截（开放 API 409 / 用户自建 400 duplicate + existing_id） |
+| `admin/nav_links.php`、`admin/applications.php`、`admin/tools.php` | 后台录入/编辑/审核通过拦截重复；系统工具新增「重复收录合并」三入口（预演/执行/清空映射回滚） |
+| `apply(1).php` | 直访 301 到 `apply.php`；申请提交按归一化 URL 拒绝已收录/重复 pending |
+| `sitemap.php`、`sitemap-pages.php`、`robots.php`、`llms.php`（新增）+ `web.config`、`.htaccess` | 协议自适应动态输出；`/sitemap.xml`、`/sitemap-pages.xml`、`/robots.txt`、`/llms.txt` 重写；`sitemap-pages` 不收录 `/api/index.php`；`.htaccess` 静态资源 1 年 + immutable |
+| `assets/css/nav.css` | 412px 页头重叠修复（439/400/360 以下收紧工具区，品牌区可收缩省略）；`.detail-btn` 不折行 |
+| `about.php` | 更新日志脱敏（内部文件名/路径/`apply(1).php`/CDN 细节 → 中文描述）；过期文案修正 |
+| `includes/Services.php`、`includes/bootstrap.php`、`api/index.php` | 导入按归一化 URL 去重；`navSiteBaseUrl()` 协议自适应；`APP_VERSION` |
+| 版本号 | `VERSION`、`config/version.php`（含 `APP_UPDATE_TIME`）、`includes/bootstrap.php`、`includes/ConfigManager.php`、`api/index.php`、`sw.js` 缓存名、全站资源 `?v=` 同步 2.19.11 |
+| CHANGELOG / README / UPLOAD_LIST | 新增 v2.19.11 段落与版本序列；三处写明**无需执行 SQL** |
+
+**数据库**：**无需执行 SQL**。新增表 `nav_link_dupes` 由代码首次访问自动 `CREATE TABLE IF NOT EXISTS`；不改既有表结构与数据。
+
+**验证要点**：重复收录同 URL（去 www/尾斜杠/跟踪参数）只留 id 最小；被合并 id 详情 301 到保留 id；非公开 id 详情 404；`apply(1).php` 直访 301 到 `apply.php`；无 iowen 请求；搜索框首次聚焦才加载拼音库；320–412px 页头不重叠不折字；`sites.php`/`sitemap-sites.php` 无重复；`/robots.txt`、`/sitemap.xml` 协议随请求走；详情页无 jQuery 请求。
+
+**回滚**：清空 `nav_link_dupes`（后台「重复收录合并 → 清空映射回滚」或 `TRUNCATE TABLE nav_link_dupes`）即解除所有 301，原 `nav_links` 行一条未删。
 
 ## 本版变动（v2.19.10，2026-12-27）
 

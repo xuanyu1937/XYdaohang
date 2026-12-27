@@ -3,6 +3,7 @@ require_once __DIR__ . '/../includes/bootstrap.php';
 require_once '../includes/functions.php';
 // v2.16.0：批量转移/复制归属需要为「未分类」补建分组，故引入 Services
 require_once __DIR__ . '/../includes/Services.php';
+require_once __DIR__ . '/../includes/site_dupes.php';
 
 $functions = new Functions();
 
@@ -163,6 +164,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_nav_link'])) {
         $error = '请输入有效的网址';
     } elseif ($categoryId <= 0) {
         $error = '请选择分类';
+    } elseif (($dupHit = navDupDetectAndRecord($db, $url)) && $dupHit['dup']) {
+        // v2.19.11 · 归一化 URL 同键即拒（同一网址只留一条）
+        $error = '该网址已收录（id=' . (int) $dupHit['id'] . '），同一网址不重复收录';
     } else {
         // 默认使用智能抓取得到的图标地址（为空则保持空字符串）
         $logo = $functions->sanitizeLogoPath($_POST['logo_url'] ?? '');
@@ -239,6 +243,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['edit_nav_link'])) {
         $error = '请输入有效的网址';
     } elseif ($categoryId <= 0) {
         $error = '请选择分类';
+    } elseif (($dupHit = navDupDetectAndRecord($db, $url, $id)) && $dupHit['dup']) {
+        // v2.19.11 · 编辑后 URL 也不能撞上已收录的同键条目
+        $error = '该网址已收录（id=' . (int) $dupHit['id'] . '），不能改成重复网址';
     } else {
         $logo = $functions->sanitizeLogoPath($_POST['current_logo'] ?? '');
         
@@ -978,9 +985,9 @@ if ($baseUrl == '/admin' || $baseUrl == '\\admin') {
             }
         }
     </style>
-    <link rel="stylesheet" href="../assets/css/apple-tokens.css?v=2.19.10">
-    <link href="../assets/css/admin.css?v=2.19.10" rel="stylesheet">
-    <link href="../assets/css/category-quick-add.css?v=2.19.10" rel="stylesheet">
+    <link rel="stylesheet" href="../assets/css/apple-tokens.css?v=2.19.11">
+    <link href="../assets/css/admin.css?v=2.19.11" rel="stylesheet">
+    <link href="../assets/css/category-quick-add.css?v=2.19.11" rel="stylesheet">
 </head>
 <body>
     <?php include 'sidebar.php'; ?>
@@ -2223,7 +2230,7 @@ if ($baseUrl == '/admin' || $baseUrl == '\\admin') {
     })();
     </script>
 
-    <script src="../assets/js/category-quick-add.js?v=2.19.10"></script>
+    <script src="../assets/js/category-quick-add.js?v=2.19.11"></script>
     <script>
     /* v2.12.0 · 导航管理页「添加分类」：与分类管理用同一个组件、同一套字段和校验 */
     (function () {

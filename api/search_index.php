@@ -13,6 +13,7 @@
 require_once __DIR__ . '/../includes/bootstrap.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/Services.php';
+require_once __DIR__ . '/../includes/site_dupes.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, max-age=0');
@@ -86,11 +87,23 @@ try {
         $stmt->execute([$viewUserId]);
     }
 
+    $navSearchSeenCanonical = [];
+
     foreach ($stmt->fetchAll() as $row) {
         $rawUrl = trim((string) $row['url']);
 
         if ($rawUrl === '' || !preg_match('#^https?://#i', $rawUrl)) {
             continue;
+        }
+
+        // v2.19.11 · 同源去重：同一归一化 URL 只索引 id 最小的一条（查询已按 id ASC 排）
+        $navSearchCanonical = navCanonicalUrl($rawUrl);
+
+        if ($navSearchCanonical !== '') {
+            if (isset($navSearchSeenCanonical[$navSearchCanonical])) {
+                continue;
+            }
+            $navSearchSeenCanonical[$navSearchCanonical] = true;
         }
 
         $parts = parse_url($rawUrl);

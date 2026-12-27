@@ -21,6 +21,9 @@ if (!class_exists('Database')) {
     require_once __DIR__ . '/../config/database.php';
 }
 
+// v2.19.11 · 导入书签 / 分享也按归一化 URL 去重
+require_once __DIR__ . '/site_dupes.php';
+
 /**
  * 所有服务的基类：持有 PDO 与 Functions。
  */
@@ -3478,6 +3481,7 @@ class BookmarkService extends BaseService
         $existing = [];
 
         foreach ($stmt->fetchAll() as $row) {
+            $existing[navCanonicalUrl((string) $row['url'])] = true;
             $existing[rtrim(strtolower((string) $row['url']), '/')] = true;
         }
 
@@ -3496,9 +3500,10 @@ class BookmarkService extends BaseService
 
         foreach ($items as $item) {
             $url = trim((string) ($item['url'] ?? ''));
-            $key = rtrim(strtolower($url), '/');
+            $key = navCanonicalUrl($url);
+            $rawKey = rtrim(strtolower($url), '/');
 
-            if ($url === '' || isset($existing[$key])) {
+            if ($url === '' || $key === '' || isset($existing[$key]) || isset($existing[$rawKey])) {
                 $skipped++;
 
                 continue;
@@ -3725,6 +3730,7 @@ class ShareService extends BaseService
         $existing = [];
 
         foreach ($stmt->fetchAll() as $row) {
+            $existing[navCanonicalUrl((string) $row['url'])] = true;
             $existing[rtrim(strtolower((string) $row['url']), '/')] = true;
         }
 
@@ -3742,9 +3748,10 @@ class ShareService extends BaseService
 
         foreach ($sites as $site) {
             $url = (string) $site['url'];
-            $key = rtrim(strtolower($url), '/');
+            $key = navCanonicalUrl($url);
+            $rawKey = rtrim(strtolower($url), '/');
 
-            if (isset($existing[$key])) {
+            if ($key === '' || isset($existing[$key]) || isset($existing[$rawKey])) {
                 $skipped++;
 
                 continue;

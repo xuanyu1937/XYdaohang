@@ -30,6 +30,7 @@
 require_once __DIR__ . '/../includes/bootstrap.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/Services.php';
+require_once __DIR__ . '/../includes/site_dupes.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, max-age=0');
@@ -685,6 +686,12 @@ switch ($method) {
             navApiFail($functions, 'url 不能为空且必须是合法的 http/https 地址');
         }
 
+        // v2.19.11 · 同 URL 重复收录拦截（归一化后同键即拒绝）
+        $dupCheck = navDupDetectAndRecord($db, $url);
+        if ($dupCheck['dup']) {
+            navApiFail($functions, '该网址已收录（id=' . (int) $dupCheck['id'] . '），同一网址不重复收录', 409, 'duplicate_url');
+        }
+
         $name = trim((string) ($input['name'] ?? ''));
 
         if ($name === '') {
@@ -889,6 +896,12 @@ switch ($method) {
 
             if ($url === '') {
                 navApiFail($functions, 'url 不合法');
+            }
+
+            // v2.19.11 · 改 URL 后也不允许撞上已收录的同键条目
+            $dupCheck = navDupDetectAndRecord($db, $url, $id);
+            if ($dupCheck['dup']) {
+                navApiFail($functions, '该网址已收录（id=' . (int) $dupCheck['id'] . '），不能改成重复网址', 409, 'duplicate_url');
             }
 
             $fields[] = 'url = ?';

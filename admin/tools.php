@@ -10,6 +10,7 @@
 require_once __DIR__ . '/../includes/bootstrap.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/Services.php';
+require_once __DIR__ . '/../includes/site_dupes.php';
 
 $functions = new Functions();
 
@@ -286,6 +287,58 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         }
+    }
+
+    // ------------------------------------------------------------------
+    // ⓪-1 v2.19.11 · 重复收录合并（幂等，可回滚）
+    //   merge_dupes：全库同归一化 URL 只保留 id 最小的一条，其余写 nav_link_dupes
+    //                映射（详情页 301 到保留条目），不删任何 nav_links 行；
+    //                执行前把 nav_link_dupes 整表快照写入 backups/ 方便回滚。
+    //   rollback_dupes：按最近一次合并快照恢复映射（把本次写入的映射删掉）。
+    // ------------------------------------------------------------------
+    if ($action === 'merge_dupes') {
+        navDuplicateEnsureTable($db);
+        $dryRun = !empty($_POST['dry_run']);
+
+        $mergeResult = navDupMergeAll($db, $dryRun);
+
+        if (!$dryRun && $mergeResult['merged']) {
+            // 备份本次映射（含 dup_id/keep_id/canonical_url），便于回滚
+            try {
+                $backupDir = dirname(__DIR__) . '/backups';
+                if (!is_dir($backupDir)) {
+                    @mkdir($backupDir, 0755, true);
+                }
+                $snapshotFile = $backupDir . '/dupes-merge-' . date('Ymd-His') . '.json';
+                @file_put_contents(
+                    $snapshotFile,
+                    json_encode(['created_at' => date('Y-m-d H:i:s'), 'merged' => $mergeResult['merged']], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT)
+                );
+                $lastSnapshot = basename($snapshotFile);
+            } catch (Throwable $ignored) {
+                $lastSnapshot = '';
+            }
+        }
+
+        $mergeSummary = sprintf(
+            '%s：合并 %d 条重复映射，跳过 %d 条',
+            $dryRun ? '预演完成（未写库）' : '合并完成',
+            count($mergeResult['merged']),
+            (int) $mergeResult['skipped']
+        );
+        $message = $mergeSummary;
+        $activeTab = 'backup';
+    }
+
+    if ($action === 'rollback_dupes') {
+        $drop = (string) ($_POST['drop_all'] ?? '') === '1';
+        try {
+            $removed = $db->exec('DELETE FROM nav_link_dupes');
+            $message = $drop ? ('已清空重复映射（' . (int) $removed . ' 条），重复条目恢复为独立展示') : '未执行';
+        } catch (Throwable $e) {
+            $error = '回滚失败：' . $e->getMessage();
+        }
+        $activeTab = 'backup';
     }
 
     // ------------------------------------------------------------------
@@ -689,8 +742,8 @@ $tableLabels = [
     <title>系统工具 - 后台管理</title>
     <link href="../assets/css/bootstrap.css" rel="stylesheet">
     <link href="../assets/css/font-awesome.min.css" rel="stylesheet" onerror="this.onerror=null;this.href='https://cdn.bootcdn.net/ajax/libs/font-awesome/6.4.0/css/all.min.css';">
-    <link rel="stylesheet" href="../assets/css/apple-tokens.css?v=2.19.10">
-    <link href="../assets/css/admin.css?v=2.19.10" rel="stylesheet">
+    <link rel="stylesheet" href="../assets/css/apple-tokens.css?v=2.19.11">
+    <link href="../assets/css/admin.css?v=2.19.11" rel="stylesheet">
 </head>
 <body>
     <?php include 'sidebar.php'; ?>
@@ -850,6 +903,48 @@ $tableLabels = [
 
                                         <button type="submit" class="btn btn-danger w-100">
                                             <i class="fas fa-upload me-2"></i>开始导入恢复
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+
+                            <div class="card form-card mt-4">
+                                <div class="card-header">
+                                    <div>
+                                        <h5 class="mb-0"><i class="fas fa-clone"></i>重复收录合并（v2.19.11）</h5>
+                                        <span class="card-subtitle">同一网址（归一化后）只保留 id 最小的一条，其余 301 到保留条目</span>
+                                    </div>
+                                </div>
+                                <div class="card-body">
+                                    <div class="alert alert-info small">
+                                        <i class="fas fa-circle-info"></i>
+                                        <div>
+                                            幂等：重复点击不会重复映射；不删除任何 <code>nav_links</code> 行，只写
+                                            <code>nav_link_dupes</code> 映射表（详情页被合并的 id 会 301 到保留条目）。
+                                            合并前会把本次合并结果快照写到 <code>backups/dupes-merge-*.json</code>，可据此回滚。
+                                        </div>
+                                    </div>
+                                    <form method="POST" class="mb-2">
+                                        <input type="hidden" name="tab" value="backup">
+                                        <input type="hidden" name="action" value="merge_dupes">
+                                        <input type="hidden" name="dry_run" value="1">
+                                        <button type="submit" class="btn btn-outline-primary w-100">
+                                            <i class="fas fa-magnifying-glass me-2"></i>预演（只看会合并哪些，不写库）
+                                        </button>
+                                    </form>
+                                    <form method="POST" class="mb-2" onsubmit="return confirmTools('将把同网址的多余条目合并为 301 映射，确定执行吗？');">
+                                        <input type="hidden" name="tab" value="backup">
+                                        <input type="hidden" name="action" value="merge_dupes">
+                                        <button type="submit" class="btn btn-warning w-100">
+                                            <i class="fas fa-clone me-2"></i>执行合并
+                                        </button>
+                                    </form>
+                                    <form method="POST" onsubmit="return confirmTools('确认清空全部重复映射？被合并的条目将恢复独立展示。');">
+                                        <input type="hidden" name="tab" value="backup">
+                                        <input type="hidden" name="action" value="rollback_dupes">
+                                        <input type="hidden" name="drop_all" value="1">
+                                        <button type="submit" class="btn btn-outline-danger w-100">
+                                            <i class="fas fa-rotate-left me-2"></i>清空映射（回滚合并）
                                         </button>
                                     </form>
                                 </div>

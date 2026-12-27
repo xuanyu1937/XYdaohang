@@ -100,12 +100,15 @@
 > **v2.19.9（2026-12-27）**：修复收录申请/留言/访问日志 IP 恒为 `127.0.0.1`——统一 `getClientIp()` 口径（优先 `CF-Connecting-IP` → `X-Real-IP` → `X-Forwarded-For` 取首个公网 IP，逐级校验），申请入库与限流、访问日志、分享去重、访客统计、课表登录 IP 展示全部统一。
 > **无需执行 SQL**，覆盖文件后 Ctrl+F5 强刷即可；线上要显示真实 IP 还需 CDN/反向代理回源透传 `X-Forwarded-For`（配置后无需再改代码）。
 >
+> **v2.19.11（2026-12-27）**：审计收口版——重复收录归一化合并（新增 `nav_link_dupes` 映射表，**代码自动建表，无需执行 SQL**；301 落库、六处同源、各写入入口拦截）、非公开条目真 404 与计数同源、favicon 去 iowen 两级链、`apply(1).php` 直访 301、协议自适应 sitemap/robots、详情页去 jQuery/Bootstrap 改原生 JS、拼音库彻底按需、412px 页头重叠修复、静态资源长缓存（`.htaccess`）；覆盖文件后 Ctrl+F5 强刷即可。IIS 静态长缓存/证书/回源透传等服务器层项需站长面板配置。
+>
 > **v2.19.8（2026-12-03）**：修复手机端卡片主体偶发空白——全站移除 `content-visibility` / `contain-intrinsic-size`（卡片与分组的渲染跳过导致偶发空白），只删这 4 段规则，不动网格列宽/间距/圆角/颜色/字号。**无需执行 SQL**，覆盖文件后 Ctrl+F5 强刷即可。
 
 **v2.19.x / v2.18.x 版本序列**（完整清单见 [CHANGELOG.md](CHANGELOG.md) / [UPLOAD_LIST.md](UPLOAD_LIST.md)）：
 
 | 版本 | 一句话 |
 | --- | --- |
+| v2.19.11 | **审计收口版**：重复收录归一化合并（`nav_link_dupes` 自动建表、301 落库、六处同源、批量录入/API/审核拦截）、非公开条目真 404、favicon 去 iowen 两级链、`apply(1).php` 禁直访、协议自适应 sitemap/robots、详情页去 jQuery/Bootstrap、拼音彻底按需、412px 页头重叠修复；**无需执行 SQL** |
 | v2.19.10 | **收录申请防刷**：同一 IP 一小时内最多提交 5 次申请（按 `applications` 表实际记录计数，不受清 cookie 绕过）；**无需执行 SQL** |
 | v2.19.9 | **首页体验与口径修复 + IP 修复**：页头一级入口、搜索面板误报修复、收藏角标按 is_starred 计数、数字口径标注；统一 `getClientIp()` 代理头优先并校验（收录申请/访问日志/分享去重/访客统计/后台登录 IP）；**无需执行 SQL** |
 | v2.19.8 | **修复手机端卡片主体偶发空白**：全站移除 `content-visibility` / `contain-intrinsic-size` 4 段规则（卡片与分组）；**无需执行 SQL** |
@@ -252,7 +255,7 @@
 - 完整变更记录见 [CHANGELOG.md](CHANGELOG.md)
 - 版本发布与安装包下载见 [Releases](https://github.com/xuanyu1937/XYdaohang/releases)
 
-当前版本：`VERSION` / `config/version.php` / `includes/bootstrap.php` / `includes/ConfigManager.php` / `api/index.php` = **2.19.10**（2026-12-27）；静态资源 `?v=` 与 PWA 缓存名同为 `2.19.10`。
+当前版本：`VERSION` / `config/version.php` / `includes/bootstrap.php` / `includes/ConfigManager.php` / `api/index.php` = **2.19.11**（2026-12-27）；静态资源 `?v=` 与 PWA 缓存名同为 `2.19.11`。
 
 ## 📄 许可证
 

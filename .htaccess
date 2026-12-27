@@ -20,6 +20,12 @@ DirectoryIndex index.php index.html
     # 可选：为开放 API 提供不带 .php 的地址（/api/sites → api/sites.php）
     # 只想用 /api/sites.php 直连的话，可以删掉下面这行。
     RewriteRule ^api/sites/?$ api/sites.php [L,QSA]
+
+    # v2.19.11 · 协议自适应：robots.txt / llms.txt / sitemap.xml 由 PHP 动态生成
+    RewriteRule ^robots\.txt$ robots.php [L]
+    RewriteRule ^llms\.txt$ llms.php [L]
+    RewriteRule ^sitemap\.xml$ sitemap.php [L]
+    RewriteRule ^sitemap-pages\.xml$ sitemap-pages.php [L]
 </IfModule>
 
 # v2.18.1 · 自定义错误页
@@ -58,22 +64,22 @@ RedirectMatch 403 ^/?(config|includes|install|backups|logs|cache|vendor)(/|$)
 # 注：本规则需站长把本文件上传到主机后才生效；仓库内改动本身不影响线上。
 <IfModule mod_expires.c>
     ExpiresActive On
-    ExpiresByType text/css                 "access plus 1 month"
-    ExpiresByType text/javascript          "access plus 1 month"
-    ExpiresByType application/javascript   "access plus 1 month"
-    ExpiresByType application/x-javascript "access plus 1 month"
-    ExpiresByType font/woff2               "access plus 1 month"
-    ExpiresByType application/font-woff2   "access plus 1 month"
-    ExpiresByType font/ttf                 "access plus 1 month"
-    ExpiresByType application/x-font-ttf   "access plus 1 month"
-    ExpiresByType image/png                "access plus 1 month"
-    ExpiresByType image/jpeg               "access plus 1 month"
-    ExpiresByType image/gif                "access plus 1 month"
-    ExpiresByType image/svg+xml            "access plus 1 month"
-    ExpiresByType image/x-icon             "access plus 1 month"
+    ExpiresByType text/css                 "access plus 1 year"
+    ExpiresByType text/javascript          "access plus 1 year"
+    ExpiresByType application/javascript   "access plus 1 year"
+    ExpiresByType application/x-javascript "access plus 1 year"
+    ExpiresByType font/woff2               "access plus 1 year"
+    ExpiresByType application/font-woff2   "access plus 1 year"
+    ExpiresByType font/ttf                 "access plus 1 year"
+    ExpiresByType application/x-font-ttf   "access plus 1 year"
+    ExpiresByType image/png                "access plus 1 year"
+    ExpiresByType image/jpeg               "access plus 1 year"
+    ExpiresByType image/gif                "access plus 1 year"
+    ExpiresByType image/svg+xml            "access plus 1 year"
+    ExpiresByType image/x-icon             "access plus 1 year"
 </IfModule>
 <IfModule mod_headers.c>
     <FilesMatch "\.(css|js|woff2|ttf|png|jpg|jpeg|gif|svg|ico)$">
-        Header set Cache-Control "public, max-age=2592000"
+        Header set Cache-Control "public, max-age=31536000, immutable"
     </FilesMatch>
 </IfModule>

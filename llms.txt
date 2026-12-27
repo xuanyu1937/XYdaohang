@@ -5,19 +5,19 @@
 
 ## 主要入口
 
-- [站点主页](http://dh.pxyblog.top/): 按分类分组的站点卡片，每类首屏 12 条，「加载更多」按需拉取
-- [全部站点索引](http://dh.pxyblog.top/sites.php): 按分类列出所有站点，链接到站内详情页
-- [关于本站](http://dh.pxyblog.top/about.php): 站点定位、收录标准与使用说明
-- [申请收录](http://dh.pxyblog.top/apply.php): 提交新网址，审核通过后进入导航
-- [联系管理员](http://dh.pxyblog.top/contact.php): 报错、建议与站点合作
-- [开放 API 文档](http://dh.pxyblog.top/api/): 只读 JSON 接口说明
+- [站点主页](https://dh.pxyblog.top/): 按分类分组的站点卡片，每类首屏 12 条，「加载更多」按需拉取
+- [全部站点索引](https://dh.pxyblog.top/sites.php): 按分类列出所有站点，链接到站内详情页
+- [关于本站](https://dh.pxyblog.top/about.php): 站点定位、收录标准与使用说明
+- [申请收录](https://dh.pxyblog.top/apply.php): 提交新网址，审核通过后进入导航
+- [联系管理员](https://dh.pxyblog.top/contact.php): 报错、建议与站点合作
+- [开放 API 文档](https://dh.pxyblog.top/api/): 只读 JSON 接口说明
 
 ## 内容结构
 
-- [首页](http://dh.pxyblog.top/): 分类分组的站点卡片，支持搜索、收藏、拖动排序
-- [全部站点索引](http://dh.pxyblog.top/sites.php): 一页看全所有收录站点
-- [站点详情页示例](http://dh.pxyblog.top/detail.php?id=29): 站点简介、分类、标签、二维码与相关推荐
-- [只读接口](http://dh.pxyblog.top/api/home_list.php?group=0&offset=0&limit=12): `group`/`offset`/`limit`/`q` 四个参数，返回 JSON
+- [首页](https://dh.pxyblog.top/): 分类分组的站点卡片，支持搜索、收藏、拖动排序
+- [全部站点索引](https://dh.pxyblog.top/sites.php): 一页看全所有收录站点
+- [站点详情页示例](https://dh.pxyblog.top/detail.php?id=29): 站点简介、分类、标签、二维码与相关推荐
+- [只读接口](https://dh.pxyblog.top/api/home_list.php?group=0&offset=0&limit=12): `group`/`offset`/`limit`/`q` 四个参数，返回 JSON
 
 ## 收录范围
 

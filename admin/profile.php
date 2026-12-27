@@ -440,8 +440,8 @@ $recentLogins = $recentStmt->fetchAll();
         .strength-good { width: 75%; background: #3b82f6; }
         .strength-strong { width: 100%; background: #10b981; }
     </style>
-    <link rel="stylesheet" href="../assets/css/apple-tokens.css?v=2.19.10">
-    <link href="../assets/css/admin.css?v=2.19.10" rel="stylesheet">
+    <link rel="stylesheet" href="../assets/css/apple-tokens.css?v=2.19.11">
+    <link href="../assets/css/admin.css?v=2.19.11" rel="stylesheet">
 </head>
 <body>
     <?php include 'sidebar.php'; ?>

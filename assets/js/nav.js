@@ -2929,7 +2929,7 @@
             var img = card.querySelector('.site-favicon');
             var src = img ? (img.currentSrc || img.getAttribute('src') || img.getAttribute('data-src') || '') : '';
             // 只把站内绝对地址当成 logo 存库，外链兜底图不入库
-            return src && src.indexOf('http') === 0 && src.indexOf('api.iowen.cn') === -1 ? src : '';
+            return src && src.indexOf('http') === 0 && src.indexOf('api.iowen.cn') === -1 ? src : ''; // v2.19.11：iowen 已下线，保留过滤防老数据回流
         }
 
         function cardData(card) {

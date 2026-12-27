@@ -22,6 +22,7 @@ require_once __DIR__ . '/../includes/Services.php';
 require_once __DIR__ . '/../includes/site_links.php';
 require_once __DIR__ . '/../includes/site_card_build.php';
 require_once __DIR__ . '/../includes/site_card.php';
+require_once __DIR__ . '/../includes/site_dupes.php';
 
 header('Content-Type: application/json; charset=utf-8');
 if (stripos($_SERVER['SERVER_SOFTWARE'] ?? '', 'Microsoft-IIS') === false) {
@@ -224,19 +225,11 @@ try {
 
     $sqlWhere = implode(' AND ', $where);
 
-    $countStmt = $db->prepare(
-        "SELECT COUNT(*) AS total
-         FROM nav_links nl
-         LEFT JOIN categories c ON c.id = nl.category_id
-         WHERE {$sqlWhere}"
-    );
-    $countStmt->execute($params);
-    $total = (int) ($countStmt->fetch()['total'] ?? 0);
-
-    // v2.19 任务1：显式列清单替代 SELECT nl.*，只取卡片真正读取的字段。
-    // 派生字段（display_name / safe_url / host / fallback_* / favicon_chain /
-    // icon_is_wordmark / click_count）由 navBuildCard() 在 PHP 里算，不入 SQL。
-    // id/sort_order/clicks 虽主要用于排序与 data 属性，仍显式列出保持一致。
+    // v2.19.11 P0-1 · 与首页同源的归一化 URL 去重：
+    // SQL 取出命中的全部候选（按 id 升序用于选「保留最小 id」），
+    // 再按 clicks DESC, sort_order ASC, id ASC 排序、按 canonical 只留第一条，
+    // 最后「分页」。不这么做的话同 URL 两条会各占一个名额（首页分组没重复，
+    // 「加载更多」/搜索却可能漏出重复或条目错位）。
     $stmt = $db->prepare(
         "SELECT nl.id, nl.name, nl.url, nl.logo, nl.description,
                 nl.category_id, nl.user_id, nl.alias, nl.tags,
@@ -245,11 +238,52 @@ try {
          FROM nav_links nl
          LEFT JOIN categories c ON c.id = nl.category_id
          WHERE {$sqlWhere}
-         ORDER BY COALESCE(nl.clicks, 0) DESC, nl.sort_order ASC, nl.id ASC
-         LIMIT {$limit} OFFSET {$offset}"
+         ORDER BY COALESCE(nl.clicks, 0) DESC, nl.sort_order ASC, nl.id ASC"
     );
     $stmt->execute($params);
-    $rows = $stmt->fetchAll();
+    $allRows = $stmt->fetchAll();
+
+    $seenCanonical = [];
+    $minIdByCanonical = [];
+
+    // 先算出每个 canonical 的最小 id（保留目标）
+    foreach ($allRows as $candidateRow) {
+        $candidateKey = navCanonicalUrl((string) ($candidateRow['url'] ?? ''));
+
+        if ($candidateKey === '') {
+            continue;
+        }
+
+        $candidateId = (int) $candidateRow['id'];
+
+        if (!isset($minIdByCanonical[$candidateKey]) || $candidateId < $minIdByCanonical[$candidateKey]) {
+            $minIdByCanonical[$candidateKey] = $candidateId;
+        }
+    }
+
+    $uniqueRows = [];
+
+    foreach ($allRows as $candidateRow) {
+        $candidateKey = navCanonicalUrl((string) ($candidateRow['url'] ?? ''));
+
+        if ($candidateKey !== '') {
+            // 同键只保留 id 最小的那一条（其余视为重复被合并/隐藏）
+            if (isset($minIdByCanonical[$candidateKey]) && (int) $candidateRow['id'] !== $minIdByCanonical[$candidateKey]) {
+                continue;
+            }
+
+            if (isset($seenCanonical[$candidateKey])) {
+                continue;
+            }
+
+            $seenCanonical[$candidateKey] = true;
+        }
+
+        $uniqueRows[] = $candidateRow;
+    }
+
+    $total = count($uniqueRows);
+    $rows = array_slice($uniqueRows, $offset, $limit);
 } catch (Throwable $error) {
     http_response_code(500);
     echo json_encode(['ok' => false, 'error' => 'query_failed', 'message' => '读取失败，请稍后重试']);

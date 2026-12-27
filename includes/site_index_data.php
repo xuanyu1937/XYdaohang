@@ -10,6 +10,8 @@
  * 若默认视图用户没有数据，回退到公开数据量最多的用户（空站自愈的同一套逻辑）。
  */
 
+require_once __DIR__ . '/site_dupes.php';
+
 if (!function_exists('navPublicIndexLinks')) {
     /**
      * @return array{links: array<int, array<string, mixed>>, categories: array<int, array<string, mixed>>}
@@ -52,7 +54,37 @@ if (!function_exists('navPublicIndexLinks')) {
             }
         }
 
-        return $rows ?: [];
+        $rows = $rows ?: [];
+
+        // v2.19.11 · 同源去重：同一归一化 URL 只保留 id 最小的那条（与 nav_link_dupes 一致），
+        // sites.php 与 sitemap-sites.php 共用这一份数据，两处自然不再重复输出。
+        if ($rows) {
+            try {
+                $db = Database::getInstance()->getConnection();
+                $seenCanonical = [];
+                $kept = [];
+
+                foreach ($rows as $row) {
+                    $canonical = navCanonicalUrl((string) ($row['url'] ?? ''));
+
+                    if ($canonical !== '' && isset($seenCanonical[$canonical])) {
+                        continue;
+                    }
+
+                    if ($canonical !== '') {
+                        $seenCanonical[$canonical] = true;
+                    }
+
+                    $kept[] = $row;
+                }
+
+                $rows = $kept;
+            } catch (Throwable $ignored) {
+                // 去重失败时按原列表输出，不让页面 500
+            }
+        }
+
+        return $rows;
     }
 }
 

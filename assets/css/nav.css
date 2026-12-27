@@ -6038,12 +6038,19 @@ html[data-theme="dark"][data-mode="grid"] .site-meta {
 
 
 
-.site-header .brand {
+.site-header .header-brand {
     flex: 0 1 auto;
     min-width: 0;
 }
 
+.site-header .brand {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+}
+
 .site-header .brand-info {
+    flex: 0 1 auto;
     min-width: 0;
 }
 
@@ -6178,8 +6185,6 @@ html[data-theme="dark"][data-mode="grid"] .site-meta {
         flex: 0 0 30px !important;
     }
 }
-
-
 
 @media (max-width: 360px) {
     
@@ -9062,4 +9067,82 @@ html .hot-item::after,
 html .mcat::after {
   min-width: 44px !important;
   height: 44px !important;
+}
+
+/* v2.19.11 · P1 移动端页头修正：412px 曾重叠 6px（375 约 43px）。
+   两个工具圆钮的 .tool-btn 自带 min-width:44px，历史上把宽度卡死在 44，
+   窄屏要先归零 min-width，再收紧访客按钮内边距与图标，把宽度让给品牌标题。 */
+@media (max-width: 439px) {
+    html .site-header .header-tools .tool-btn.user-summary-guest {
+        height: 40px;
+        min-width: 0;
+        padding: 0 6px;
+        gap: 4px;
+    }
+
+    html .site-header .header-tools .tool-btn.user-summary-guest > .user-avatar-img {
+        width: 24px;
+        height: 24px;
+        flex: 0 0 24px;
+    }
+
+    html .site-header .header-tools .tool-btn.user-summary-guest > svg.user-caret {
+        display: none;
+    }
+
+    html .site-header .header-tools .tool-btn.mobile-mode-cycle,
+    html .site-header .header-tools .tool-btn.theme-toggle {
+        min-width: 0;
+        width: 40px;
+        height: 40px;
+    }
+
+    html .site-header .header-tools {
+        gap: 4px;
+    }
+}
+
+@media (max-width: 360px) {
+    html .site-header .brand {
+        flex-wrap: nowrap !important;
+        gap: 6px;
+    }
+
+    html .site-header .brand-title {
+        font-size: 15px !important;
+        line-height: 1.25 !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+    }
+
+    html .site-header .brand-mark {
+        width: 32px !important;
+        height: 32px !important;
+        flex-basis: 32px !important;
+    }
+}
+
+@media (max-width: 400px) {
+    html .site-header .header-tools .tool-btn.user-summary-guest {
+        padding: 0 4px;
+    }
+
+    html .site-header .header-tools .tool-btn.user-summary-guest > svg.user-caret {
+        display: none;
+    }
+
+    html .site-header .header-tools .tool-btn.user-summary-guest .user-guest-label {
+        font-size: 11px;
+    }
+
+    html .site-header .header-tools .tool-btn.mobile-mode-cycle,
+    html .site-header .header-tools .tool-btn.theme-toggle {
+        width: 36px;
+        height: 36px;
+    }
+
+    html .site-header .header-tools {
+        gap: 3px;
+    }
 }

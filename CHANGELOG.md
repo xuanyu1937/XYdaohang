@@ -1,5 +1,56 @@
 # 轩宇-导航 · 版本记录
 
+## v2.19.11（2026-12-27）
+
+**审计收口版：重复收录归一化合并（301 落库）、非公开条目真 404、favicon 去 iowen 两级链、申请脚本禁直访、协议自适应，外加 P1 体验/SEO 清单**。**无需执行 SQL**（唯一新增的 `nav_link_dupes` 映射表由代码自动建表）。
+
+### P0-1 重复收录归一化合并（六处同源）
+
+- **归一化规则**（`includes/site_dupes.php::navCanonicalUrl()`）：小写 scheme/host、去 `www.`、去尾斜杠、只剔除白名单跟踪参数（`utm_*`、`fbclid`、`gclid`、`spm`、`from` 系列），保留 `?id=` 等业务参数。
+- **保留 id 最小条目**：重复时保留 id 最小者（如 115 留、116 → 301 到 115），映射写入新表 `nav_link_dupes`（`dup_id` 唯一键，`keep_id`、`canonical_url`、`created_at`）。
+- **301 落库**：`detail.php` 对被合并 id 返回 301 到保留条目（`navDupKeepTarget()`），不删除任何 `nav_links` 行，清空映射即回滚。
+- **六处同源**：详情页、首页分组 `index.php`、`sites.php`、首页热门访问、JSON-LD、`sitemap-sites.php` 全部按归一化 URL 去重（`home_list.php`、`search_index.php`、`site_index_data.php` 同源处理）。
+- **新增拦截**：开放 API（`api/sites.php` POST/PUT 409）、后台录入/编辑（`admin/nav_links.php`）、用户自建（`api/user_sites.php` add/quick_add/batch_preview/update/batch_add）、后台审核通过（`admin/applications.php` approve/approve_all）、前端申请（`apply(1).php`）同键一律拒绝。
+- **一次性幂等合并脚本**：`cron/merge_dupes.php`（管理员登录或 `?key=<cron_key>`，可 `&dry=1` 预演），以及后台「系统工具 → 数据备份 → 重复收录合并」三个入口（预演 / 执行 / 清空映射回滚）。执行前后写 `backups/dupes-merge-*.json` 快照；重复执行第二次起 `merged` 为空（`ON DUPLICATE KEY` + `rowCount` 判定），可安全重跑。
+
+### P0-2 非公开条目一律真 404
+
+- **`detail.php`**：无 id / 不存在 / 停用 / 已删除 / 分类为私密（`categories.is_private = 1`）一律输出真正的 HTTP 404 + 自定义 404 页（不是 302 到首页），响应 `Cache-Control: no-store` 与 `X-Robots-Tag: noindex, nofollow`。
+- **头部「已收录 N 个站点」**：与首页实际展示数同源——只统计公开（分类非私密）且按归一化 URL 去重后的条目数。
+- **相关推荐与 JSON-LD ItemList**：只取公开站（同一分类 + 启用 + 未删 + 分类非私密 + 同属主）。
+- **`sitemap-sites.php`**：只含公开站。
+
+### P0-3 favicon 去 iowen
+
+- `config/site.php` 的 `NAV_ICON_PROXY` 置空；`index.php` 移除 `dns-prefetch` / `preconnect` 到 `api.iowen.cn` 的提示标签。
+- **两级兜底链**（`includes/site_card_build.php`、`my.php`、`assets/js/search.js`）：`uploads/icons` 本地缓存 → 原站 `/favicon.ico` → 首字母块；即使站长把 `NAV_ICON_PROXY` 填回，`site_card_build.php` 也不再走代理（硬下线）。`assets/js/nav.js` 的 `loadFavicon()` 链逻辑未改（仅注释注明 iowen 已下线过滤老数据回流）。
+- 缓存上限 20KB / 超时 3s；content-type 白名单 ico/png/webp 才落盘，**svg 不落盘**。
+
+### P0-4 收录申请脚本禁直访
+
+- `apply(1).php` 顶部加守卫：按请求目标文件名判定（不看 referer），直访 `apply(1).php` 返回 **301 到 `apply.php`**；`apply.php` 正常 200 且响应体不泄漏旧代码。
+
+### P0-5 协议自适应
+
+- 用 `$_SERVER['HTTPS']` 或 `X-Forwarded-Proto` 判定当前协议，`canonical` / `og` / `sitemap` / `robots` 随协议走（`navSiteBaseUrl()`），不再写死 http。新增动态输出 `sitemap.php`、`sitemap-pages.php`、`robots.php`、`llms.php`，由 `web.config` / `.htaccess` 把 `/sitemap.xml`、`/sitemap-pages.xml`、`/robots.txt`、`/llms.txt` 重写过来（静态同名文件保留作回退）。
+
+### P1 清单
+
+- **静态资源长缓存**：`.htaccess` 的 `mod_expires` 改 1 年 + `mod_headers` 输出 `Cache-Control: public, max-age=31536000, immutable`（IIS 侧需站长面板配置）。
+- **详情页减负**：移除 jQuery / Bootstrap / SweetAlert 依赖与 `includes/asset_fallbacks.php`，toast / 复制 / 分享 / 二维码 / 回顶 / 关闭弹窗全部改原生 JS；`detail.php` 补 `<link rel="manifest">`；详情页 `og:image` 用站点 logo。
+- **拼音库彻底按需**：`index.php` 删除全局 `pointerdown/keydown/focusin/touchstart` 的 warm 预热，改为只在搜索框首次 `focus/input` 时加载（`assets/js/search.js` 同步去掉首屏 `ensurePinyin()`）。
+- **移动端页头重叠**：修复 412px 下品牌区与工具区重叠 6px（375 约 43px）——`.brand` 可收缩省略；439px 以下收紧访客按钮内边距与图标、两个工具圆钮归零 `min-width` 设 40px（400px 以下 36px），360px 以下覆盖旧的 `flex-wrap: wrap !important`，320–412px 全部单行不叠字。
+- **详情页按钮折行**：`.detail-btn` 加 `white-space: nowrap`，「访问网站」不再折成「访问网/站」。
+- **关于页文案与脱敏**：更新日志正文里的内部文件名/函数名/后台路径/`apply(1).php`/CDN 细节统一脱敏成中文描述；过期文案（「可换配色皮肤」「右下角悬浮按钮切换」）改为现状描述。
+- **sitemap 与 robots 对齐**：`sitemap-pages.php` 不再收录 `/api/index.php`；`robots.php` 输出 `Disallow: /api/` 等；`/index.php` 301 到 `/`；`?q=` 搜索页加 `noindex, follow`（`index.php` robots meta 动态输出）。
+- **版本号**：`VERSION`、`config/version.php`（含 `APP_UPDATE_TIME`）、`includes/bootstrap.php`、`includes/ConfigManager.php`、`api/index.php`、`sw.js` 缓存名、全站资源 `?v=` 统一升到 **2.19.11**。
+
+### 数据库
+
+**无需执行 SQL**。唯一新增表 `nav_link_dupes` 由 `navDuplicateEnsureTable()` 首次访问时 `CREATE TABLE IF NOT EXISTS` 自动建表；不修改任何既有表结构或数据。
+
+---
+
 ## v2.19.10（2026-12-27）
 
 **新增收录申请防刷：同一 IP 一小时内最多提交 5 次申请**。

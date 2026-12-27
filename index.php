@@ -8,10 +8,28 @@ require_once 'includes/functions.php';
 require_once 'includes/Services.php';
 require_once __DIR__ . '/includes/site_links.php';
 require_once __DIR__ . '/includes/site_card_build.php';
+require_once __DIR__ . '/includes/site_dupes.php';
 
 $functions = new Functions();
 $users = new UserService($functions);
 $engine = new CategoryEngine($functions);
+
+/* v2.19.11 P1 · /index.php 统一 301 到 /（GET 且非 CLI）：
+   首页只能有一个规范地址，避免 /index.php 与 / 两份内容被搜索引擎视为重复页。
+   带查询参数（如 ?q= 搜索）不跳，否则搜索会被丢掉。 */
+$navIndexRequestUri = strtolower(strtok((string) ($_SERVER['REQUEST_URI'] ?? ''), '?'));
+if (PHP_SAPI !== 'cli'
+    && strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'GET'
+    && (strtolower(basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''))) === 'index.php'
+        || substr($navIndexRequestUri, -10) === '/index.php')
+    && substr($navIndexRequestUri, -10) === '/index.php'
+    && empty($_GET)) {
+    $navIndexDir = str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/')));
+    $navIndexDir = rtrim($navIndexDir, '/');
+    $navIndexSlash = $navIndexDir === '' || $navIndexDir === '.' ? '/' : $navIndexDir . '/';
+    header('Location: ' . navSiteBaseUrl() . $navIndexSlash, true, 301);
+    exit;
+}
 
 $functions->recordVisit();
 
@@ -214,12 +232,31 @@ if ($currentUser && !$isOwner) {
 
 $links = [];
 $linkCountByCategory = [];
+$navHomeSeenCanonical = [];
 
-foreach ($rawLinks as $row) {
+/* v2.19.11 P0-1 · 首页同源去重：同一个归一化 URL 只展示 id 最小的一条
+   （$rawLinks 已按 clicks DESC, sort_order ASC, id ASC 排过序，不能信顺序，
+   这里显式按 id 取小：先收集再排序去重，保证与全站 nav_link_dupes 口径一致）。 */
+$rawLinksSorted = $rawLinks;
+usort($rawLinksSorted, static function ($a, $b) {
+    return (int) ($a['id'] ?? 0) <=> (int) ($b['id'] ?? 0);
+});
+
+foreach ($rawLinksSorted as $row) {
     $card = navBuildCard($row, $functions);
 
     if ($card === null) {
         continue;
+    }
+
+    $navCardCanonical = navCanonicalUrl((string) ($card['safe_url'] ?? ''));
+
+    if ($navCardCanonical !== '' && isset($navHomeSeenCanonical[$navCardCanonical])) {
+        continue;
+    }
+
+    if ($navCardCanonical !== '') {
+        $navHomeSeenCanonical[$navCardCanonical] = true;
     }
 
     $links[] = $card;
@@ -703,7 +740,8 @@ $navJsonLd = [
     <meta name="description" content="<?php echo $functions->escape($metaDescription); ?>">
     <meta name="keywords" content="<?php echo $functions->escape($siteKeywords); ?>">
     <meta name="author" content="<?php echo $functions->escape($brandName); ?>">
-    <meta name="robots" content="index, follow">
+<?php $navHasQuery = isset($_GET['q']) && trim((string) $_GET['q']) !== ''; ?>
+    <meta name="robots" content="<?php echo $navHasQuery ? 'noindex, follow' : 'index, follow'; ?>">
     <meta name="theme-color" content="#ffffff" id="themeColor">
     <meta property="og:type" content="website">
     <meta property="og:title" content="<?php echo $functions->escape($metaTitle); ?>">
@@ -720,9 +758,7 @@ $navJsonLd = [
         $ogImageUrl = $canonicalBase . '/assets/img/icons/icon-512.png';
     ?>
     <link rel="canonical" href="<?php echo $functions->escape($canonicalUrl); ?>">
-    <?php /* v2.18.1 · 只对「实际还会用到」的第三方图标服务做预连接（全站仅此一个） */ ?>
-    <link rel="dns-prefetch" href="//api.iowen.cn">
-    <link rel="preconnect" href="https://api.iowen.cn" crossorigin>
+    <?php /* v2.19.11 P0-3 · api.iowen.cn 已下线：删除 dns-prefetch / preconnect，不再为第三方图标做预连接 */ ?>
     <meta property="og:image" content="<?php echo $functions->escape($ogImageUrl); ?>">
     <meta property="og:image:width" content="512">
     <meta property="og:image:height" content="512">
@@ -814,13 +850,12 @@ $navJsonLd = [
         })();
     </script>
 
-    <link rel="stylesheet" href="assets/css/apple-tokens.css?v=2.19.10">
-    <link rel="stylesheet" href="assets/css/nav.css?v=2.19.10">
-    <link rel="stylesheet" href="assets/css/category-quick-add.css?v=2.19.10">
-    <!-- v2.16.0 · 首屏性能：pinyin-pro 有 320KB，但只服务拼音搜索。
-         改为「用户碰搜索框时才加载」，首屏少下载 320KB；
-         空闲或聚焦时预热，真正输入时通常已经就绪，不牺牲体验。
-         nav.js / search.js 都做了运行时检测，晚到也能正常工作。 -->
+    <link rel="stylesheet" href="assets/css/apple-tokens.css?v=2.19.11">
+    <link rel="stylesheet" href="assets/css/nav.css?v=2.19.11">
+    <link rel="stylesheet" href="assets/css/category-quick-add.css?v=2.19.11">
+    <!-- v2.19.11 P1 · 拼音库彻底按需：只在搜索框获得焦点（focus）/ 输入（input）时才加载，
+         不再监听 pointerdown/keydown/focusin/touchstart 全局预热——用户点任意按钮/链接
+         都会触发 320KB 下载，等于首屏必下。search.js 的 ensurePinyin() 仍可兜底触发。 -->
     <script>
         (function () {
             var loaded = false;
@@ -828,30 +863,31 @@ $navJsonLd = [
                 if (loaded || (window.pinyinPro && window.pinyinPro.pinyin)) { return; }
                 loaded = true;
                 var s = document.createElement('script');
-                s.src = 'assets/js/pinyin-pro.min.js?v=2.19.10';
+                s.src = 'assets/js/pinyin-pro.min.js?v=2.19.11';
                 s.async = true;
                 document.head.appendChild(s);
             };
-            var warm = function () {
-                window.removeEventListener('pointerdown', warm);
-                window.removeEventListener('keydown', warm);
-                window.removeEventListener('focusin', warm);
-                window.removeEventListener('touchstart', warm);
-                if (window.requestIdleCallback) {
-                    window.requestIdleCallback(function () { window.NAV_LOAD_PINYIN(); }, { timeout: 3000 });
-                } else {
-                    window.setTimeout(window.NAV_LOAD_PINYIN, 2500);
-                }
+            var bindWarm = function () {
+                var inputs = document.querySelectorAll('input[type="search"], .search-input, #searchInput, #siteSearch');
+                inputs.forEach(function (input) {
+                    if (input.getAttribute('data-pinyin-warm') === '1') { return; }
+                    input.setAttribute('data-pinyin-warm', '1');
+                    ['focus', 'input'].forEach(function (type) {
+                        input.addEventListener(type, function () { window.NAV_LOAD_PINYIN(); }, { once: true, passive: true });
+                    });
+                });
             };
-            ['pointerdown', 'keydown', 'focusin', 'touchstart'].forEach(function (type) {
-                window.addEventListener(type, warm, { once: true, passive: true });
-            });
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', bindWarm);
+            } else {
+                bindWarm();
+            }
         })();
     </script>
-    <script src="assets/js/category-quick-add.js?v=2.19.10" defer></script>
+    <script src="assets/js/category-quick-add.js?v=2.19.11" defer></script>
     <script>window.NAV_USER_ID = <?php echo $currentUser ? (int) $currentUser['id'] : 0; ?>;</script>
-    <script src="assets/js/nav.js?v=2.19.10" defer></script>
-    <script src="assets/js/search.js?v=2.19.10" defer></script>
+    <script src="assets/js/nav.js?v=2.19.11" defer></script>
+    <script src="assets/js/search.js?v=2.19.11" defer></script>
     <noscript>
         <style>
             .site-status,

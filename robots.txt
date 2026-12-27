@@ -9,4 +9,4 @@ Disallow: /login.php
 Disallow: /my.php
 Disallow: /forgot.php
 Disallow: /reset.php
-Sitemap: http://dh.pxyblog.top/sitemap.xml
+Sitemap: https://dh.pxyblog.top/sitemap.xml

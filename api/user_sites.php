@@ -14,6 +14,7 @@
 require_once __DIR__ . '/../includes/bootstrap.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/Services.php';
+require_once __DIR__ . '/../includes/site_dupes.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, max-age=0');
@@ -787,11 +788,11 @@ switch ($action) {
             $functions->jsonResponse(['ok' => false, 'error' => '已达收藏上限（' . USER_LINK_LIMIT . ' 条）'], 400);
         }
 
-        $dupStmt = $db->prepare('SELECT id FROM nav_links WHERE user_id = ? AND url = ? LIMIT 1');
-        $dupStmt->execute([$userId, $url]);
+        // v2.19.11：归一化 URL 同键即拒（同一网址只留一条，跟踪参数/大小写/www/尾斜杠不绕过）
+        $dupCheck = navDupDetectAndRecord($db, $url, 0, $userId);
 
-        if ($dupStmt->fetch()) {
-            $functions->jsonResponse(['ok' => false, 'error' => '该网址已在你的导航中'], 400);
+        if ($dupCheck['dup']) {
+            $functions->jsonResponse(['ok' => false, 'error' => '该网址已在你的导航中', 'duplicate' => true, 'existing_id' => (int) $dupCheck['id']], 400);
         }
 
         $name = userSiteTrim($_POST['name'] ?? '', 100);
@@ -1182,9 +1183,9 @@ switch ($action) {
             $functions->jsonResponse(['ok' => false, 'error' => '已达收藏上限（' . USER_LINK_LIMIT . ' 条）'], 400);
         }
 
-        $dupStmt = $db->prepare('SELECT id FROM nav_links WHERE user_id = ? AND url = ? LIMIT 1');
-        $dupStmt->execute([$userId, $url]);
-        $existing = $dupStmt->fetch();
+        // v2.19.11：按归一化 URL 查同键（与全站去重同一把尺子）
+        $dupCheck = navDupDetectAndRecord($db, $url, 0, $userId);
+        $existing = $dupCheck['dup'] ? ['id' => (int) $dupCheck['id']] : false;
 
         if ($existing) {
             // 已存在则直接标记为收藏
@@ -1314,13 +1315,18 @@ switch ($action) {
         $engine->setUserId($userId);
         $categories = userSiteCategories($engine, $userId);
 
-        // 查重：已在库里的直接标出来，不再重复抓取
-        $dupStmt = $db->prepare('SELECT id, name FROM nav_links WHERE user_id = ? AND url = ? LIMIT 1');
+        // 查重：已在库里的直接标出来，不再重复抓取（v2.19.11：归一化 URL 同键即算重复）
+        $dupStmt = $db->prepare('SELECT id, name FROM nav_links WHERE id = ? AND user_id = ? LIMIT 1');
         $urls = [];
 
         foreach ($items as $index => $item) {
-            $dupStmt->execute([$userId, $item['url']]);
-            $existing = $dupStmt->fetch();
+            $dupHit = navDupDetectAndRecord($db, $item['url'], 0, $userId);
+            $existing = false;
+
+            if ($dupHit['dup']) {
+                $dupStmt->execute([(int) $dupHit['id'], $userId]);
+                $existing = $dupStmt->fetch() ?: false;
+            }
 
             $items[$index]['duplicate'] = $existing ? true : false;
             $items[$index]['existing_id'] = $existing ? (int) $existing['id'] : 0;
@@ -1415,11 +1421,11 @@ switch ($action) {
             $functions->jsonResponse(['ok' => false, 'error' => '请输入有效的网址'], 400);
         }
 
-        $dupStmt = $db->prepare('SELECT id FROM nav_links WHERE user_id = ? AND url = ? AND id != ? LIMIT 1');
-        $dupStmt->execute([$userId, $url, $id]);
+        // v2.19.11：改完的 URL 也不能和同用户其他条目归一化同键
+        $dupCheck = navDupDetectAndRecord($db, $url, $id, $userId);
 
-        if ($dupStmt->fetch()) {
-            $functions->jsonResponse(['ok' => false, 'error' => '该网址已在你的导航中'], 400);
+        if ($dupCheck['dup']) {
+            $functions->jsonResponse(['ok' => false, 'error' => '该网址已在你的导航中', 'duplicate' => true, 'existing_id' => (int) $dupCheck['id']], 400);
         }
 
         $name = userSiteTrim($_POST['name'] ?? '', 100);
@@ -2044,7 +2050,7 @@ switch ($action) {
         $imported = 0;
         $skipped = 0;
         $added = [];
-        $dupStmt = $db->prepare('SELECT id FROM nav_links WHERE user_id = ? AND url = ? LIMIT 1');
+        $dupStmt = $db->prepare('SELECT id FROM nav_links WHERE id = ? AND user_id = ? LIMIT 1');
         $ownCategoryStmt = $db->prepare('SELECT id FROM categories WHERE id = ? AND user_id = ? LIMIT 1');
         $pubCategoryStmt = $db->prepare('SELECT id FROM categories WHERE id = ? AND (user_id = ? OR (user_id = 0 AND is_private = 0)) LIMIT 1');
         $insertStmt = $db->prepare(
@@ -2055,11 +2061,14 @@ switch ($action) {
         $seen = [];
 
         foreach ($items as $item) {
-            if (isset($seen[$item['url']])) { $skipped++; continue; }
-            $seen[$item['url']] = true;
+            // v2.19.11：批量导入也按归一化 URL 去重（同批内 + 与库里已有条目）
+            $itemKey = navCanonicalUrl($item['url']);
 
-            $dupStmt->execute([$userId, $item['url']]);
-            if ($dupStmt->fetch()) { $skipped++; continue; }
+            if ($itemKey === '' || isset($seen[$itemKey])) { $skipped++; continue; }
+            $seen[$itemKey] = true;
+
+            $dupHit = navDupDetectAndRecord($db, $item['url'], 0, $userId);
+            if ($dupHit['dup']) { $skipped++; continue; }
 
             if ($current + $imported >= USER_LINK_LIMIT) { break; }
 

@@ -4,6 +4,7 @@
  */
 require_once __DIR__ . '/includes/bootstrap.php';
 require_once 'includes/functions.php';
+require_once __DIR__ . '/includes/site_dupes.php';
 
 $functions = new Functions();
 $functions->recordVisit();
@@ -22,36 +23,64 @@ $db = Database::getInstance()->getConnection();
 
 $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
 
+/**
+ * v2.19.11 P0-2 · 详情页「非公开」一律真 404：
+ *   - id 非法 / 不存在 / is_active=0 / deleted_at 非空 / 所属分类 is_private=1
+ *     统统走 404 页（HTTP 404 + noindex），不再 302 回首页（302 会把权重和
+ *     索引反送给首页，且审计判定为「软 404」）。
+ *   - 已被合并重复收录的旧 id：301 到保留条目（见下），不返回 404。
+ * 输出 404 页时直接 include 404.php（它自带 404 响应码与 no-store），
+ * 并终止后续逻辑，避免渲染出详情内容。
+ */
+$navDetailNotFound = static function () {
+    $_SERVER['SCRIPT_FILENAME'] = __DIR__ . '/404.php';
+    require __DIR__ . '/404.php';
+    exit;
+};
+
 if (!$id) {
-    header('Location: index.php');
+    $navDetailNotFound();
+}
+
+// v2.19.11 P0-1 · 被合并的重复条目：301 到保留条目（映射落库 nav_link_dupes）
+$keepTarget = navDupKeepTarget($db, $id);
+
+if ($keepTarget > 0) {
+    header('Location: ' . navSiteBaseUrl() . '/detail.php?id=' . (int) $keepTarget, true, 301);
     exit;
 }
 
 $stmt = $db->prepare("
-    SELECT n.*, c.name as category_name 
+    SELECT n.*, c.name as category_name, COALESCE(c.is_private, 0) AS category_is_private
     FROM nav_links n 
     LEFT JOIN categories c ON n.category_id = c.id 
-    WHERE n.id = ? AND n.is_active = 1
+    WHERE n.id = ? AND n.is_active = 1 AND n.deleted_at IS NULL AND COALESCE(c.is_private, 0) = 0
 ");
 $stmt->execute([$id]);
 $link = $stmt->fetch();
 
 if (!$link) {
-    header('Location: index.php');
-    exit;
+    $navDetailNotFound();
 }
 
 $updateStmt = $db->prepare("UPDATE nav_links SET clicks = COALESCE(clicks, 0) + 1 WHERE id = ?");
 $updateStmt->execute([$id]);
 $link['clicks'] = ($link['clicks'] ?? 0) + 1;
 
+/**
+ * v2.19.11 P0-2 · 相关推荐只取公开站：同一分类 + 启用 + 未删除 + 分类非私密，
+ * 并且同属当前展示用户（与首页/站点索引同一套可见性）。
+ */
+$navRelatedUserId = (int) ($link['user_id'] ?? 0);
 $relatedStmt = $db->prepare("
-    SELECT * FROM nav_links 
-    WHERE category_id = ? AND id != ? AND is_active = 1 
-    ORDER BY COALESCE(clicks, 0) DESC 
+    SELECT n.* FROM nav_links n
+    INNER JOIN categories c ON c.id = n.category_id
+    WHERE n.category_id = ? AND n.id != ? AND n.is_active = 1 AND n.deleted_at IS NULL
+      AND COALESCE(c.is_private, 0) = 0 AND n.user_id = ?
+    ORDER BY COALESCE(n.clicks, 0) DESC
     LIMIT 4
 ");
-$relatedStmt->execute([$link['category_id'], $id]);
+$relatedStmt->execute([$link['category_id'], $id, $navRelatedUserId]);
 $relatedLinks = $relatedStmt->fetchAll();
 
 $urlParts = parse_url($link['url']);
@@ -98,6 +127,10 @@ $pageDescription = mb_strlen($pageDescription, 'UTF-8') > 155
 $detailBase = navSiteBaseUrl();
 $detailUrl = $detailBase . '/detail.php?id=' . (int) $link['id'];
 $detailLogoUrl = $functions->getLogoDisplayUrl((string) ($link['logo'] ?? ''));
+if ($detailLogoUrl !== '' && !preg_match('#^(?:https?:)?//#i', $detailLogoUrl)) {
+    // v2.19.11：getLogoDisplayUrl() 输出站内相对路径（/uploads/...），og:image 需要绝对地址
+    $detailLogoUrl = $detailBase . '/' . ltrim($detailLogoUrl, '/');
+}
 $detailOgImage = $detailLogoUrl !== '' ? $detailLogoUrl : $detailBase . '/assets/img/icons/icon-512.png';
 
 /* 结构化数据：面包屑 + 网页实体。详情页是目录站唯一有独立内容的页面，
@@ -139,9 +172,53 @@ $detailJsonLd = [
     ],
 ];
 
-/* v2.18.11 P1-2：统一 header 需要的站点数，与首页同源 */
-$detailTotalStmt = $db->query("SELECT COUNT(*) FROM nav_links WHERE is_active = 1");
+/* v2.18.11 P1-2：统一 header 需要的站点数，与首页同源
+   v2.19.11 P0-2：不再用「全库 is_active=1」（86 含私密/其他用户），
+   改为与首页展示同一套可见性规则（公开索引同源）：当前详情归属用户 +
+   启用 + 未删除 + 分类非私密 + 按归一化 URL 去重后的条数。 */
+$detailTotalStmt = $db->prepare(
+    "SELECT COUNT(*) FROM nav_links n
+     LEFT JOIN categories c ON c.id = n.category_id
+     WHERE n.user_id = ? AND n.is_active = 1 AND n.deleted_at IS NULL
+       AND COALESCE(c.is_private, 0) = 0"
+);
+$detailTotalStmt->execute([$navRelatedUserId]);
 $detailTotalSites = (int) $detailTotalStmt->fetchColumn();
+
+// v2.19.11 · 与首页/分组同一口径再按归一化 URL 去重后的实际展示数：
+// 同一 canonical 只算第一条（id 最小），保证与「已收录 N 个站点」同源。
+try {
+    $detailAllStmt = $db->prepare(
+        "SELECT n.id, n.url FROM nav_links n
+         LEFT JOIN categories c ON c.id = n.category_id
+         WHERE n.user_id = ? AND n.is_active = 1 AND n.deleted_at IS NULL
+           AND COALESCE(c.is_private, 0) = 0
+         ORDER BY n.id ASC"
+    );
+    $detailAllStmt->execute([$navRelatedUserId]);
+    $navDetailSeen = [];
+    $navDetailCount = 0;
+
+    foreach ($detailAllStmt->fetchAll() as $navDetailRow) {
+        $navDetailKey = navCanonicalUrl((string) $navDetailRow['url']);
+
+        if ($navDetailKey !== '' && isset($navDetailSeen[$navDetailKey])) {
+            continue;
+        }
+
+        if ($navDetailKey !== '') {
+            $navDetailSeen[$navDetailKey] = true;
+        }
+
+        $navDetailCount++;
+    }
+
+    if ($navDetailCount > 0) {
+        $detailTotalSites = $navDetailCount;
+    }
+} catch (Throwable $ignored) {
+    // 去重失败时退回未去重口径，不 500
+}
 ?>
 <!DOCTYPE html>
 <html lang="zh-CN" data-skin="default">
@@ -185,11 +262,10 @@ $detailTotalSites = (int) $detailTotalStmt->fetchColumn();
             } catch (e) {}
         })();
     </script>
-    <link rel="stylesheet" href="assets/css/apple-tokens.css?v=2.19.10">
-    <link rel="stylesheet" href="assets/css/nav.css?v=2.19.10">
-    <link rel="stylesheet" href="assets/css/page.css?v=2.19.10">
-    <script src="assets/js/jquery3.7.1.js"></script>
-    <?php require_once __DIR__ . '/includes/asset_fallbacks.php'; ?>
+    <link rel="manifest" href="manifest.php">
+    <link rel="stylesheet" href="assets/css/apple-tokens.css?v=2.19.11">
+    <link rel="stylesheet" href="assets/css/nav.css?v=2.19.11">
+    <link rel="stylesheet" href="assets/css/page.css?v=2.19.11">
     <script src="assets/js/qrcode.min.js"></script>
     <style>
         /* v2.18.11 P1-2：详情页全部走 design token，无内联 hex、无阴影，
@@ -228,6 +304,7 @@ $detailTotalSites = (int) $detailTotalStmt->fetchColumn();
         .detail-btn {
             display: inline-flex; align-items: center; justify-content: center; gap: 8px;
             height: 44px; padding: 0 18px; border: 1px solid var(--a-hairline);
+            white-space: nowrap; /* v2.19.11：窄屏下「访问网站」不再被折成「访问网/站」 */
             border-radius: var(--a-radius-md); background: var(--surface);
             color: var(--text-2); font-size: 14px; font-weight: 600; font-family: inherit;
             text-decoration: none; cursor: pointer;
@@ -458,52 +535,108 @@ $detailTotalSites = (int) $detailTotalStmt->fetchColumn();
     </div>
 
     <script>
-        $(document).ready(function() {
-            new QRCode(document.getElementById("qrcode"), {
-                text: "<?php echo $functions->escape($link['url']); ?>",
-                width: 200, height: 200,
-                colorDark: "#000000", colorLight: "#ffffff",
-                correctLevel: QRCode.CorrectLevel.H
-            });
-            document.querySelectorAll('#qrcode img').forEach(function (qrImg) {
-                if (!qrImg.hasAttribute('alt')) { qrImg.setAttribute('alt', '网址二维码'); }
-            });
-            $(window).scroll(function() {
-                if ($(this).scrollTop() > 300) { $('#backToTop').css('display', 'inline-flex'); }
-                else { $('#backToTop').css('display', 'none'); }
-            });
-        });
-        function showToast(message) {
-            $('#toast').text(message).stop(true, true).fadeIn();
-            setTimeout(function() { $('#toast').fadeOut(); }, 2000);
-        }
-        function shareWebsite() {
-            if (navigator.share) {
-                navigator.share({
-                    title: '<?php echo $functions->escape($link['name']); ?>',
-                    text: '<?php echo $functions->escape($link['description'] ?: $link['name']); ?>',
-                    url: '<?php echo $functions->escape($link['url']); ?>'
-                }).catch(function () { copyUrl(); });
-            } else { copyUrl(); showToast('链接已复制，可以分享给朋友啦！'); }
-        }
-        function copyUrl() {
-            var url = '<?php echo $functions->escape($link['url']); ?>';
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(url).then(function(){ showToast('链接已复制到剪贴板'); }).catch(fallbackCopy);
-            } else { fallbackCopy(); }
-            function fallbackCopy() {
+        /* v2.19.11 · 详情页不再依赖 jQuery / Bootstrap / SweetAlert：
+           原来十几行 jQuery 只是生成二维码 + 滚动显示回到顶部 + toast/modal，
+           这里换成等价的原生实现，少两个阻塞脚本（jquery 与 CDN 兜底）。 */
+        (function () {
+            var toastTimer = null;
+
+            function byId(id) { return document.getElementById(id); }
+
+            window.showToast = function (message) {
+                var toast = byId('toast');
+                if (!toast) { return; }
+                toast.textContent = message;
+                toast.style.display = 'block';
+                if (toastTimer) { clearTimeout(toastTimer); }
+                toastTimer = setTimeout(function () { toast.style.display = 'none'; }, 2000);
+            };
+
+            function fallbackCopy(text) {
                 var ta = document.createElement('textarea');
-                ta.value = url; document.body.appendChild(ta); ta.select();
+                ta.value = text;
+                ta.style.position = 'fixed';
+                ta.style.top = '-9999px';
+                document.body.appendChild(ta);
+                ta.select();
                 try { document.execCommand('copy'); } catch (e) {}
-                document.body.removeChild(ta); showToast('链接已复制到剪贴板');
+                document.body.removeChild(ta);
             }
-        }
-        function showQRCode() { $('#qrcodeModal').css('display', 'flex'); }
-        function closeQRCode(event) {
-            if (!event || event.target === event.currentTarget) { $('#qrcodeModal').fadeOut(); }
-        }
-        function scrollToTop() { $('html, body').animate({ scrollTop: 0 }, 300); }
-        $(document).keydown(function(e) { if (e.keyCode === 27) { $('#qrcodeModal').fadeOut(); } });
+
+            window.copyUrl = function () {
+                var url = <?php echo json_encode((string) $link['url'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?>;
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(url).then(function () {
+                        showToast('链接已复制到剪贴板');
+                    }).catch(function () {
+                        fallbackCopy(url);
+                        showToast('链接已复制到剪贴板');
+                    });
+                } else {
+                    fallbackCopy(url);
+                    showToast('链接已复制到剪贴板');
+                }
+            };
+
+            window.shareWebsite = function () {
+                if (navigator.share) {
+                    navigator.share({
+                        title: <?php echo json_encode((string) $link['name'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP); ?>,
+                        text: <?php echo json_encode((string) ($link['description'] ?: $link['name']), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP); ?>,
+                        url: <?php echo json_encode((string) $link['url'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?>
+                    }).catch(function () {
+                        copyUrl();
+                        showToast('链接已复制，可以分享给朋友啦！');
+                    });
+                } else {
+                    copyUrl();
+                }
+            };
+
+            window.showQRCode = function () {
+                var modal = byId('qrcodeModal');
+                if (modal) { modal.style.display = 'flex'; }
+            };
+
+            window.closeQRCode = function (event) {
+                var modal = byId('qrcodeModal');
+                if (!modal) { return; }
+                if (!event || event.target === modal) { modal.style.display = 'none'; }
+            };
+
+            window.scrollToTop = function () {
+                try { window.scrollTo({ top: 0, behavior: 'smooth' }); }
+                catch (e) { window.scrollTo(0, 0); }
+            };
+
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' || e.keyCode === 27) { closeQRCode(); }
+            });
+
+            document.addEventListener('DOMContentLoaded', function () {
+                if (window.QRCode && byId('qrcode')) {
+                    new QRCode(byId('qrcode'), {
+                        text: <?php echo json_encode((string) $link['url'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?>,
+                        width: 200, height: 200,
+                        colorDark: '#000000', colorLight: '#ffffff',
+                        correctLevel: QRCode.CorrectLevel.H
+                    });
+                    document.querySelectorAll('#qrcode img').forEach(function (qrImg) {
+                        if (!qrImg.hasAttribute('alt')) { qrImg.setAttribute('alt', '网址二维码'); }
+                    });
+                }
+
+                var backTop = byId('backToTop');
+                if (backTop) {
+                    var syncBackTop = function () {
+                        var top = window.pageYOffset || document.documentElement.scrollTop || 0;
+                        backTop.style.display = top > 300 ? 'inline-flex' : 'none';
+                    };
+                    window.addEventListener('scroll', syncBackTop, { passive: true });
+                    syncBackTop();
+                }
+            });
+        })();
 
         /* v2.18.11 P1-4：统一 header 主题切换 */
         (function () {

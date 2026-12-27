@@ -3,11 +3,11 @@
      站点详情页由 sitemap-sites.php 根据数据库实时生成（页面数量会随收录增长）。 -->
 <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
     <sitemap>
-        <loc>http://dh.pxyblog.top/sitemap-pages.xml</loc>
+        <loc>https://dh.pxyblog.top/sitemap-pages.xml</loc>
         <lastmod>2026-11-14</lastmod>
     </sitemap>
     <sitemap>
-        <loc>http://dh.pxyblog.top/sitemap-sites.php</loc>
+        <loc>https://dh.pxyblog.top/sitemap-sites.php</loc>
         <lastmod>2026-11-14</lastmod>
     </sitemap>
 </sitemapindex>

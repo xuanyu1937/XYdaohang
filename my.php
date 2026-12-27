@@ -368,8 +368,8 @@ try {
 
     if ($host) {
         $scheme = strtolower((string) parse_url((string) $url, PHP_URL_SCHEME)) === 'http' ? 'http' : 'https';
+        // v2.19.11 · 两级链：本地缓存图标 → 原站 favicon.ico（第三方 iowen 已下线）
         $chain[] = $scheme . '://' . $host . '/favicon.ico';
-        $chain[] = 'https://api.iowen.cn/favicon/' . $host . '.png';
     }
 
     return $chain;
@@ -498,10 +498,10 @@ $hasLinks = $totalLinks > 0;
             }
         })();
     </script>
-    <link rel="stylesheet" href="assets/css/apple-tokens.css?v=2.19.10">
-    <link rel="stylesheet" href="assets/css/nav.css?v=2.19.10">
-    <link rel="stylesheet" href="assets/css/category-quick-add.css?v=2.19.10">
-    <script src="assets/js/category-quick-add.js?v=2.19.10" defer></script>
+    <link rel="stylesheet" href="assets/css/apple-tokens.css?v=2.19.11">
+    <link rel="stylesheet" href="assets/css/nav.css?v=2.19.11">
+    <link rel="stylesheet" href="assets/css/category-quick-add.css?v=2.19.11">
+    <script src="assets/js/category-quick-add.js?v=2.19.11" defer></script>
     <style>
         /* ------------------------------ 我的导航页 ------------------------------ */
         .my-main {
@@ -7662,6 +7662,6 @@ DELETE /api/sites.php       删除网址</code></pre>
         })();
     </script>
     <script src="assets/js/pinyin-pro.min.js" defer></script>
-<script src="assets/js/search.js?v=2.19.10" defer></script>
+<script src="assets/js/search.js?v=2.19.11" defer></script>
 </body>
 </html>

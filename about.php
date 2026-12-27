@@ -99,6 +99,131 @@ if (is_file($changelogPath) && is_readable($changelogPath)) {
                 }
             }
 
+            /* v2.19.11 P1 · 更新日志脱敏：
+               公开页不展示内部文件名 / 函数名 / 后台路径 / 补丁文件名 / CDN 细节
+               （审计#303 指出更新日志暴露 admin 路径、apply(1).php、CDN 等内部信息）。
+               只做文本层替换，原 CHANGELOG.md 保持完整（运维用）。 */
+            $navSanitizeChangelog = static function ($text) {
+                $text = (string) $text;
+                // 先转义尖括号：更新日志里可能出现 ?key=<cron_key>、<link rel=...> 这类片段，
+                // 直接把纯文本塞进 HTML 会被浏览器当成标签吞掉（显示空白）。本闭包输出即最终展示文本。
+                $text = str_replace(['<', '>'], ['‹', '›'], $text);
+                $map = [
+                    'apply(1).php' => '收录申请页',
+                    'apply.php' => '收录申请页',
+                    'admin/nav_links.php' => '后台导航管理',
+                    'admin/applications.php' => '后台申请审核',
+                    'admin/tools.php' => '后台系统工具',
+                    '/admin/' => '后台管理',
+                    '/api/' => '接口目录',
+                    '/cron/' => '定时任务目录',
+                    'cron/' => '定时任务目录',
+                    'admin/' => '后台',
+                    'includes/site_dupes.php::navCanonicalUrl()' => '归一化规则',
+                    'includes/site_dupes.php' => '去重模块',
+                    'includes/asset_fallbacks.php' => '静态库回退',
+                    'includes/bootstrap.php' => '公共启动文件',
+                    'includes/functions.php' => '公共函数',
+                    'includes/ConfigManager.php' => '配置管理',
+                    'includes/site_card_build.php' => '卡片构建',
+                    'includes/site_card.php' => '卡片模板',
+                    'includes/' => '',
+                    'assets/css/nav.css' => '样式表',
+                    'assets/js/nav.js' => '首页脚本',
+                    'assets/js/search.js' => '搜索脚本',
+                    'assets/' => '',
+                    'api/home_list.php' => '列表接口',
+                    'api/search_index.php' => '搜索索引接口',
+                    'api/user_sites.php' => '用户站点接口',
+                    'api/sites.php' => '开放 API',
+                    'api/' => '',
+                    'config/site.php' => '站点配置',
+                    'config/version.php' => '版本配置',
+                    'cron/merge_dupes.php' => '合并脚本',
+                    'sitemap-sites.php' => '站点地图',
+                    'sitemap-pages.php' => '页面地图',
+                    'sitemap.php' => '站点地图',
+                    'robots.php' => '爬虫规则',
+                    'llms.php' => '站点说明',
+                    'detail.php' => '详情页',
+                    'sites.php' => '全部站点页',
+                    'my.php' => '我的导航',
+                    '/index.php' => '首页地址',
+                    'index.php' => '首页',
+                    'share.php' => '分享页',
+                    'home_list.php' => '首页列表接口',
+                    'search_index.php' => '搜索索引数据',
+                    'search_首页' => '搜索索引数据',
+                    'user_sites.php' => '用户站点接口',
+                    'site_index_data.php' => '索引数据',
+                    'site_card_build.php' => '卡片构建',
+                    'site_dupes.php::navCanonicalUrl()' => '归一化规则',
+                    'site_dupes.php' => '去重模块',
+                    'sw.js' => '离线缓存脚本',
+                    'VERSION' => '版本文件',
+                    'web.config' => '站点配置',
+                    '.htaccess' => '站点配置',
+                    'backups/dupes-merge-*.json' => '合并快照文件',
+                    'nav_link_dupes' => '去重映射表',
+                    'nav_link_merges' => '去重映射表',
+                    'nav_links' => '站点数据',
+                    'navDupKeepTarget()' => '去重映射',
+                    'navDupMergeAll()' => '合并入口',
+                    'navDuplicateEnsureTable()' => '自动建表',
+                    'navSiteBaseUrl()' => '站点地址函数',
+                    'loadFavicon()' => '图标加载',
+                    'getClientIp()' => '来访者地址获取',
+                    'includes/functions.php::recordVisit()' => '访问统计',
+                    'recordVisit()' => '访问统计',
+                    '公共函数::访问统计' => '访问统计',
+                    '::访问统计' => '访问统计',
+                    '::' => '::',
+                    'NAV_ICON_PROXY' => '图标代理配置',
+                    'cron_key' => '定时密钥',
+                    'api.iowen.cn' => '第三方图标服务',
+                    'iowen' => '第三方图标服务',
+                    'uploads/icons' => '本地图标缓存',
+                    'categories.is_private' => '分类公开标记',
+                    'approve/approve_all' => '审核通过',
+                    'add/quick_add/batch_preview/update/batch_add' => '新增/编辑/批量接口',
+                    'POST/PUT 409' => '写入冲突（409）',
+                    'ON DUPLICATE KEY' => '幂等写入',
+                    'rowCount' => '影响行数',
+                    '$bestId' => '保留条目',
+                    "\$_SERVER['HTTPS']" => 'HTTPS 环境标识',
+                    '$_SERVER' => '服务器环境',
+                    'CDN' => '静态资源节点',
+                    'bootcdn.net' => '静态资源节点',
+                    'staticfile.org' => '静态资源节点',
+                ];
+                $text = str_replace('/后台 /', '后台目录', $text);
+                $text = str_replace(array_keys($map), array_values($map), $text);
+                // 兜底：HTML 属性名（<link rel=...> 转义后为 ‹link ...›）不对外暴露实现细节
+                $text = preg_replace('/‹\s*(?:link|script|meta|head|html|body)\b[^›]*›/i', '页面标签', $text);
+                // 路径式片段（如 admin/xxx.php、includes/xxx.php）兜底抹掉
+                $text = preg_replace('#(?:admin|api|includes|config|cron|install|assets)/[A-Za-z0-9_\-./()*]+\.(?:php|js|css|json)#u', '相关文件', $text);
+                // 裸脚本文件名兜底（历史条目里的 logout.php / track_click.php / 后台profile.php 等）
+                $text = preg_replace('/[\x{4e00}-\x{9fa5}]*[A-Za-z0-9_\-]+\.(?:php|js|css|json)\b/u', '相关文件', $text);
+                // 裸函数调用（如 xxxFn()）兜底，保留「（v2.19.9 起…）」这类括号说明不受影响
+                $text = preg_replace('/\b[a-z][A-Za-z0-9_]*\(\)/u', '相关函数', $text);
+                return $text;
+            };
+
+            foreach ($notes as $ni => $noteText) {
+                $notes[$ni] = $navSanitizeChangelog($noteText);
+            }
+
+            foreach ($sections as $secName => $secItems) {
+                $sections[$secName] = [];
+
+                foreach ($secItems as $secItem) {
+                    $sections[$secName][] = [
+                        'title' => $navSanitizeChangelog($secItem['title']),
+                        'text' => $navSanitizeChangelog($secItem['text']),
+                    ];
+                }
+            }
+
             $changelogEntries[] = [
                 'version' => trim($heads[1][$i][0]),
                 'date' => trim($heads[2][$i][0]),
@@ -150,8 +275,8 @@ if (is_file($changelogPath) && is_readable($changelogPath)) {
         })();
     </script>
 
-    <link rel="stylesheet" href="assets/css/apple-tokens.css?v=2.19.10">
-    <link rel="stylesheet" href="assets/css/nav.css?v=2.19.10">
+    <link rel="stylesheet" href="assets/css/apple-tokens.css?v=2.19.11">
+    <link rel="stylesheet" href="assets/css/nav.css?v=2.19.11">
     <link rel="stylesheet" href="assets/css/page.css?v=<?php echo APP_VERSION; ?>">
 </head>
 <body data-monitor="0">
@@ -213,8 +338,8 @@ if (is_file($changelogPath) && is_readable($changelogPath)) {
                         <h3>可以做什么</h3>
                         <ul>
                             <li>搜索：顶部搜索框可按名称、域名或备注筛选，按 <kbd>/</kbd> 可快速聚焦。</li>
-                            <li>显示方式：支持网格、列表、紧凑三种布局，右下角悬浮按钮可一键切换。</li>
-                            <li>主题：可切换深浅色，也可换配色皮肤，选择会保存在本地浏览器。</li>
+                            <li>显示方式：支持网格、列表、紧凑三种布局，右上角的显示方式按钮可切换。</li>
+                            <li>主题：可切换深浅色，选择会保存在本地浏览器。</li>
                             <li>个人导航：<a href="register.php">注册</a>后可以收藏自己的常用网址，也可以直接导入浏览器书签。</li>
                             <li>分享：在「我的导航」里多选站点，即可生成分享链接发给他人。</li>
                         </ul>
@@ -299,6 +424,6 @@ if (is_file($changelogPath) && is_readable($changelogPath)) {
             });
         })();
     </script>
-<script src="assets/js/search.js?v=2.19.10" defer></script>
+<script src="assets/js/search.js?v=2.19.11" defer></script>
 </body>
 </html>
