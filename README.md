@@ -106,6 +106,7 @@
 
 | 版本 | 一句话 |
 | --- | --- |
+| v2.19.10 | **收录申请防刷**：同一 IP 一小时内最多提交 5 次申请（按 `applications` 表实际记录计数，不受清 cookie 绕过）；**无需执行 SQL** |
 | v2.19.9 | **首页体验与口径修复 + IP 修复**：页头一级入口、搜索面板误报修复、收藏角标按 is_starred 计数、数字口径标注；统一 `getClientIp()` 代理头优先并校验（收录申请/访问日志/分享去重/访客统计/后台登录 IP）；**无需执行 SQL** |
 | v2.19.8 | **修复手机端卡片主体偶发空白**：全站移除 `content-visibility` / `contain-intrinsic-size` 4 段规则（卡片与分组）；**无需执行 SQL** |
 | v2.19.7 | **清理归档 + 入场动画重播 + SW 改 SWR**：删除 docs/screens 历史截图与 SCORE/API 旧快照；模式切换重播卡片入场动画（尊重 reduced-motion）；Service Worker 静态资源改 stale-while-revalidate，修复手机端旧缓存卡旧脚本；无数据库变更 |
@@ -251,7 +252,7 @@
 - 完整变更记录见 [CHANGELOG.md](CHANGELOG.md)
 - 版本发布与安装包下载见 [Releases](https://github.com/xuanyu1937/XYdaohang/releases)
 
-当前版本：`VERSION` / `config/version.php` / `includes/bootstrap.php` / `includes/ConfigManager.php` / `api/index.php` = **2.19.9**（2026-12-27）；静态资源 `?v=` 与 PWA 缓存名同为 `2.19.9`。
+当前版本：`VERSION` / `config/version.php` / `includes/bootstrap.php` / `includes/ConfigManager.php` / `api/index.php` = **2.19.10**（2026-12-27）；静态资源 `?v=` 与 PWA 缓存名同为 `2.19.10`。
 
 ## 📄 许可证
 

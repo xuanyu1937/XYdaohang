@@ -116,13 +116,35 @@ if (isset($_GET['action']) && $_GET['action'] === 'fetch_site_info') {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $functions->requireSameOrigin();
     
+    // v2.19.10：同一 IP 一小时内最多提交 5 次申请（按 applications 表实际入库记录计数，
+    // 不受清 cookie / 换 session 影响）。
+    $submitIp = (string) $functions->getClientIp();
+    $applyLimitMax = 5;
+    $applyLimitWindow = 3600; // 秒
+    $applyLimitExceeded = false;
+    if ($submitIp !== '') {
+        $limitStmt = $db->prepare(
+            "SELECT COUNT(*) AS cnt FROM applications WHERE ip_address = ? AND created_at >= DATE_SUB(NOW(), INTERVAL ? SECOND)"
+        );
+        $limitStmt->execute([$submitIp, $applyLimitWindow]);
+        $applyCountInHour = (int) (($limitStmt->fetch()['cnt'] ?? 0));
+        if ($applyCountInHour >= $applyLimitMax) {
+            $applyLimitExceeded = true;
+        }
+    }
+    if ($applyLimitExceeded) {
+        $error = '你提交申请过于频繁：同一 IP 一小时内最多提交 ' . $applyLimitMax . ' 次，请稍后再试';
+    }
+    
     $siteName = isset($_POST['site_name']) && is_string($_POST['site_name']) ? trim($_POST['site_name']) : '';
     $siteUrl = isset($_POST['site_url']) && is_string($_POST['site_url']) ? trim($_POST['site_url']) : '';
     $email = isset($_POST['email']) && is_string($_POST['email']) ? trim($_POST['email']) : '';
     $description = isset($_POST['description']) && is_string($_POST['description']) ? trim($_POST['description']) : '';
     $categoryId = isset($_POST['category_id']) && is_scalar($_POST['category_id']) ? $_POST['category_id'] : null;
     
-    if (empty($siteUrl)) {
+    if ($applyLimitExceeded) {
+        // 已在上面设定 $error，跳过后续校验与入库
+    } elseif (empty($siteUrl)) {
         $error = '请输入网站网址';
     } elseif (!filter_var($siteUrl, FILTER_VALIDATE_URL)) {
         $error = '请输入有效的网址';
