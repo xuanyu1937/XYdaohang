@@ -149,6 +149,63 @@ if (!function_exists('navPublicLinkCondition')) {
     }
 }
 
+if (!function_exists('navDetailViewUserId')) {
+    /**
+     * v2.19.11 整改（#469/#472）· 默认访客视图用户 id（与 UserService::defaultViewUserId()
+     * 同口径：settings.default_user_id 优先，回退 users.is_default_user，异常退 0）。
+     *
+     * nav_link_dupes 的 keep 目标判定（301 映射 / 清理 / 合并）统一按「访客视图」归属：
+     * 映射目标对访客不可见（user 归属不符 / 非公开 / 已删）就视为失效，
+     * 避免「目标 404 但映射仍在」的死链 301（#469 复测的 14 条残余即此根因）。
+     * 同请求内缓存，避免重复查库。
+     */
+    function navDetailViewUserId(PDO $db)
+    {
+        static $cached = null;
+
+        if ($cached !== null) {
+            return $cached;
+        }
+
+        $cached = 0;
+
+        try {
+            $stmt = $db->query(
+                "SELECT `value` FROM settings WHERE `key` = 'default_user_id' LIMIT 1"
+            );
+            $raw = trim((string) $stmt->fetchColumn());
+
+            if ($raw !== '') {
+                $configured = (int) $raw;
+
+                if ($configured > 0) {
+                    $check = $db->prepare(
+                        'SELECT 1 FROM users WHERE id = ? AND status = ? LIMIT 1'
+                    );
+                    $check->execute([$configured, 'active']);
+
+                    if ($check->fetchColumn()) {
+                        $cached = $configured;
+                    }
+                }
+            } else {
+                $stmt = $db->query(
+                    "SELECT id FROM users WHERE is_default_user = 1 AND status = 'active' LIMIT 1"
+                );
+                $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+                if ($row) {
+                    $cached = (int) $row['id'];
+                }
+            }
+        } catch (Throwable $error) {
+            $cached = 0;
+        }
+
+        return $cached;
+    }
+}
+
 if (!function_exists('navDupKeepTarget')) {
     /**
      * 查「这条 id 是否已被合并到别的条目」。
@@ -157,13 +214,23 @@ if (!function_exists('navDupKeepTarget')) {
      * v2.19.11 修复（#345②）· 保留目标必须【存在且公开】（启用 + 未删除 + 分类非私密）：
      * 目标已被删/停用/转入私密分类的旧映射一律视为失效，返回 0，
      * 让源条目走正常判定（公开则展示、非公开则 404），不再 301 到死链。
+     *
+     * v2.19.11 整改（#469/#472）· 保留目标还必须属于【访客视图用户】：
+     * $viewUserId 为 null 时取 navDetailViewUserId()（默认访客视图）；
+     * detail.php 登录态传入当前视图用户。目标 user 归属不符即映射失效。
      */
-    function navDupKeepTarget(PDO $db, $id)
+    function navDupKeepTarget(PDO $db, $id, $viewUserId = null)
     {
         $id = (int) $id;
 
         if ($id <= 0 || !navDuplicateTableExists($db)) {
             return 0;
+        }
+
+        if ($viewUserId === null) {
+            $viewUserId = navDetailViewUserId($db);
+        } else {
+            $viewUserId = (int) $viewUserId;
         }
 
         try {
@@ -177,13 +244,13 @@ if (!function_exists('navDupKeepTarget')) {
                 return 0;
             }
 
-            // 保留目标必须仍然存在且公开，否则映射视为失效
+            // 保留目标必须仍属于视图用户且公开，否则映射视为失效
             $check = $db->prepare(
                 'SELECT 1 FROM nav_links n
                  LEFT JOIN categories c ON c.id = n.category_id
-                 WHERE n.id = ? AND ' . navPublicLinkCondition('n', 'c') . ' LIMIT 1'
+                 WHERE n.id = ? AND n.user_id = ? AND ' . navPublicLinkCondition('n', 'c') . ' LIMIT 1'
             );
-            $check->execute([$keepId]);
+            $check->execute([$keepId, $viewUserId]);
 
             return $check->fetchColumn() ? $keepId : 0;
         } catch (Throwable $error) {
@@ -301,12 +368,18 @@ if (!function_exists('navDupMergeAll')) {
         //    不影响 116→115 这类有效映射保留（源 301 到公开目标正是预期行为）。
         //    #455 评审：判定直接复用 navPublicLinkCondition()，与 navDupKeepTarget
         //    同一口径（分类行缺失视为公开），全站只留一处定义。
+        //    #469/#472 整改：keep 目标还必须属于【访客视图用户】——目标对访客
+        //    404（user 归属不符）却仍 301 的死链（如 23→5 等 14 条）在这里被清。
+        $dupViewUserId = navDetailViewUserId($db);
+
         try {
             $dupRows = $db->query(
                 'SELECT d.dup_id, d.keep_id FROM nav_link_dupes d
                  LEFT JOIN nav_links nk ON nk.id = d.keep_id
                  LEFT JOIN categories kc ON kc.id = nk.category_id
-                 WHERE nk.id IS NULL OR NOT (' . navPublicLinkCondition('nk', 'kc') . ')'
+                 WHERE nk.id IS NULL
+                    OR nk.user_id <> ' . (int) $dupViewUserId . '
+                    OR NOT (' . navPublicLinkCondition('nk', 'kc') . ')'
             )->fetchAll(PDO::FETCH_ASSOC);
 
             foreach ($dupRows as $row) {
@@ -324,12 +397,13 @@ if (!function_exists('navDupMergeAll')) {
             // 清理失败不影响合并主流程
         }
 
-        // ② 只对公开条目做同键合并（非公开条目 detail.php 直接 404，无需映射）
+        // ② 只对【访客视图用户的公开条目】做同键合并（其余条目 detail.php 404，无需映射；
+        //    #469/#472：合并分组同样带视图用户归属，与 keep 目标判定口径一致）
         try {
             $rows = $db->query(
                 'SELECT n.id, n.url FROM nav_links n
                  LEFT JOIN categories c ON c.id = n.category_id
-                 WHERE' . navPublicLinkCondition('n', 'c') . '
+                 WHERE n.user_id = ' . (int) $dupViewUserId . ' AND ' . navPublicLinkCondition('n', 'c') . '
                  ORDER BY n.id ASC'
             )->fetchAll(PDO::FETCH_ASSOC);
         } catch (Throwable $error) {
@@ -401,13 +475,14 @@ if (!function_exists('navDupMark')) {
         }
 
         // v2.19.11 修复（#345②）· 手动标记同样只允许把条目并入「存在且公开」的保留目标
+        // v2.19.11 整改（#469/#472）· keep 目标还需属于访客视图用户
         try {
             $check = $db->prepare(
                 'SELECT 1 FROM nav_links n
                  LEFT JOIN categories c ON c.id = n.category_id
-                 WHERE n.id = ? AND' . navPublicLinkCondition('n', 'c') . ' LIMIT 1'
+                 WHERE n.id = ? AND n.user_id = ? AND ' . navPublicLinkCondition('n', 'c') . ' LIMIT 1'
             );
-            $check->execute([$keepId]);
+            $check->execute([$keepId, navDetailViewUserId($db)]);
 
             if (!$check->fetchColumn()) {
                 return false;

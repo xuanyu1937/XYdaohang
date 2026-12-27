@@ -54,7 +54,8 @@ if (!$id) {
 }
 
 // v2.19.11 P0-1 · 被合并的重复条目：301 到保留条目（映射落库 nav_link_dupes）
-$keepTarget = navDupKeepTarget($db, $id);
+// #469/#472：keep 目标按当前视图用户校验（登录=自己，访客=默认视图），归属不符视为失效
+$keepTarget = navDupKeepTarget($db, $id, $detailViewUserId);
 
 if ($keepTarget > 0) {
     header('Location: ' . navSiteBaseUrl() . '/detail.php?id=' . (int) $keepTarget, true, 301);
@@ -112,7 +113,7 @@ $relatedLinks = [];
 
 foreach ($navRelatedCandidates as $navRelatedRow) {
     $navRelatedRowId = (int) $navRelatedRow['id'];
-    $navRelatedKeep = navDupKeepTarget($db, $navRelatedRowId);
+    $navRelatedKeep = navDupKeepTarget($db, $navRelatedRowId, $navRelatedUserId);
     $navRelatedTargetId = $navRelatedKeep > 0 ? $navRelatedKeep : $navRelatedRowId;
 
     // 归一化后指向详情页自身 → 不推荐
