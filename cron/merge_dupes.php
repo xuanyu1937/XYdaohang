@@ -72,7 +72,7 @@ foreach ($result['merged'] as $item) {
 echo '清理失效映射 ' . count($result['cleaned']) . " 条\n";
 
 foreach ($result['cleaned'] as $item) {
-    echo sprintf("  removed dup_id=%d -> keep_id=%d（目标/源已非公开或不存在）\n", $item['dup'], $item['keep']);
+    echo sprintf("  removed dup_id=%d -> keep_id=%d（保留目标已非公开或不存在）\n", $item['dup'], $item['keep']);
 }
 
 if (!$dryRun && $result['merged']) {

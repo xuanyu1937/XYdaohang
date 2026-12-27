@@ -299,14 +299,14 @@ if (!function_exists('navDupMergeAll')) {
         // ① 清理失效映射（无论 dryRun 都先算出来；dryRun 只报告不删）。
         //    #351 边界 1：只按【keep 目标】公开性判断——源条目非公开（如已软删的 116）
         //    不影响 116→115 这类有效映射保留（源 301 到公开目标正是预期行为）。
+        //    #455 评审：判定直接复用 navPublicLinkCondition()，与 navDupKeepTarget
+        //    同一口径（分类行缺失视为公开），全站只留一处定义。
         try {
             $dupRows = $db->query(
                 'SELECT d.dup_id, d.keep_id FROM nav_link_dupes d
                  LEFT JOIN nav_links nk ON nk.id = d.keep_id
                  LEFT JOIN categories kc ON kc.id = nk.category_id
-                 WHERE COALESCE(nk.id, 0) = 0
-                    OR nk.deleted_at IS NOT NULL OR nk.is_active = 0
-                    OR COALESCE(kc.is_private, 1) = 1'
+                 WHERE nk.id IS NULL OR NOT (' . navPublicLinkCondition('nk', 'kc') . ')'
             )->fetchAll(PDO::FETCH_ASSOC);
 
             foreach ($dupRows as $row) {
